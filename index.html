@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-HK">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no,viewport-fit=cover"
+    />
+    <link rel="icon" href="data:," />
+    <title>潮汐速遞 · TIDE RELAY</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <canvas id="world"></canvas>
+    <section id="home">
+      <header>
+        <b class="brand"
+          ><svg width="46" height="36" viewBox="0 0 46 36">
+            <path
+              fill="#ff672c"
+              d="M0 29 16 4h10L10 29zm15 0L31 4h13L28 29H18L29 12Z"
+            />
+            <path fill="white" d="M32 29 44 10v19Z" />
+          </svg>
+          TIDE RELAY</b
+        >
+        <div>
+          <button id="sound" aria-label="音效"></button
+          ><button id="settings" aria-label="設定">⚙</button>
+        </div>
+      </header>
+      <main>
+        <small><i></i> 第三人稱射擊　 /　 3 VS 3</small>
+        <h1>潮汐速遞</h1>
+        <div class="sub">TIDE <em>RELAY</em><span>///</span></div>
+        <p>搶奪電芯，切換光橋，率先送回 5 枚電芯。</p>
+        <div class="actions">
+          <button class="primary" id="start">▶　準備對戰</button
+          ><button id="guide">遊玩指南</button>
+        </div>
+      </main>
+      <footer>
+        <b>⌖　雨後渡口</b>　 /　 奪芯模式 <span>01　—　PORT DISTRICT</span>
+      </footer>
+    </section>
+    <section hidden id="prep">
+      <div class="kit">
+        <small><i></i>雨後渡口　 /　 3 VS 3</small>
+        <h2>戰前配裝</h2>
+        <div class="klabel">01　近戰裝備</div>
+        <div class="choices">
+          <button id="fists">
+            <svg viewBox="0 0 90 56">
+              <path
+                d="M22 29V13q3-8 10-3l3 11V7q5-6 10 0l1 13 2-12q6-4 9 2v13l3-10q6-3 9 4l-1 14-8 11v9H32v-9L19 30q-3-8 5-9l16 3q6 3 0 9l-8-1m1 10h26"
+              /></svg
+            ><span>拳頭<em>快速連擊</em></span>
+          </button>
+          <button id="sword">
+            <svg viewBox="0 0 90 56">
+              <path
+                d="m8 47 20-12 4 6-20 12zm12-16 16 16M30 34Q68 15 82 3 77 17 34 39M14 44l4 5m2-9 4 5"
+              /></svg
+            ><span>武士刀<em>較長攻擊距離</em></span>
+          </button>
+        </div>
+        <div class="klabel">02　開局手持</div>
+        <div class="choices">
+          <button id="primary">主槍</button><button id="secondary">拳頭</button>
+        </div>
+        <p id="tip"></p>
+        <div class="actions">
+          <button id="ready" class="primary">▶　開始對戰</button
+          ><button id="cancel">返回</button>
+        </div>
+      </div>
+    </section>
+    <section hidden id="hud">
+      <div id="bars"></div>
+      <div id="dmgDir"></div>
+      <div id="score"></div>
+      <strong id="goal"></strong><button id="pause">Ⅱ</button>
+      <div id="cross">
+        <span class="t"></span><span class="b"></span><span class="l"></span
+        ><span class="r"></span>
+      </div>
+      <div id="reloadBar" hidden><i></i></div>
+      <div id="marker">◆</div>
+      <div id="hp"></div>
+      <div id="ammo"></div>
+      <div id="notice"></div>
+      <div id="shortcuts"></div>
+      <div id="touch">
+        <div id="pad"><div id="stick"></div></div>
+        <div id="scope" class="actionKey">瞄準</div>
+        <div id="jump" class="actionKey">跳躍</div>
+        <div id="swap" class="actionKey">切換</div>
+        <div id="fire">射擊</div>
+      </div>
+    </section>
+    <section hidden id="overlay"><article id="panel"></article></section>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

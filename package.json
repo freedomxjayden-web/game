@@ -1,0 +1,27 @@
+{
+  "name": "tiderelay",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "vite build --minify false --outDir test-build && node simulate.mjs && node check.mjs",
+    "dev": "vite",
+    "build": "vite build --base=./ && node standalone.mjs",
+    "build:pages": "vite build --base=./"
+  },
+  "keywords": [],
+  "type": "module",
+  "dependencies": {
+    "@types/three": "^0.187.0",
+    "playwright": "^1.65.1",
+    "three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.2"
+  }
+}
