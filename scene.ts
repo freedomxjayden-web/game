@@ -118,6 +118,26 @@ export function quality(low: boolean) {
   key.shadow.needsUpdate = true;
 }
 const map = group(scene);
+const dockLabels = group(scene);
+let outer = false;
+export function outerPort(active: boolean) {
+  outer = active;
+  map.visible = dockLabels.visible = !active;
+  bridges.forEach((b) => (b.visible = !active));
+  toggle.visible = core.visible = !active;
+  const size = active ? 79 : 23;
+  Object.assign(key.shadow.camera, {
+    left: -size,
+    right: size,
+    top: size,
+    bottom: -size,
+    far: active ? 250 : 70,
+  });
+  key.position.set(22, 21, -6).multiplyScalar(active ? 4 : 1);
+  key.shadow.camera.updateProjectionMatrix();
+  key.shadow.needsUpdate = true;
+  (scene.fog as T.FogExp2).density = active ? 0.011 : 0.021;
+}
 const slab = (
   x: number,
   y: number,
@@ -331,7 +351,7 @@ for (const s of [-1, 1]) {
     }
   }
   decal(
-    scene,
+    dockLabels,
     s > 0 ? "01  /  BAY" : "02  /  BAY",
     3.4,
     0.8,
@@ -401,7 +421,7 @@ for (const s of [-1, 1]) {
         }
         slab(X, h * 0.63, face, w * 0.56, h * 0.25, 0.04, color);
         decal(
-          scene,
+          dockLabels,
           "TRU " + (a > 0 ? "78" : "46") + "0" + Math.round(z),
           w * 0.5,
           h * 0.16,
@@ -479,7 +499,7 @@ const lens = new T.PerspectiveCamera(32, 1, 0.05, 20);
 const hero = person(portrait, 0);
 hero.rotation.y = -0.48;
 let prior = 0;
-export function paint(home: boolean, t: number, preview = "") {
+export function paint(home: boolean, t: number, preview = "", kind = -1) {
   renderer.clear();
   if (home) {
     cam.position.set(-2, 1.23, 12);
@@ -487,6 +507,7 @@ export function paint(home: boolean, t: number, preview = "") {
     cam.rotation.z = 0.045;
     lens.aspect = cam.aspect;
     lens.updateProjectionMatrix();
+    hero.userData.variant(kind);
     hero.userData.pose(preview || "gun");
     const dt = Math.min(0.05, Math.max(0.001, t - prior));
     const facing =
@@ -507,7 +528,7 @@ export function paint(home: boolean, t: number, preview = "") {
       0,
     );
   }
-  toggle.visible = !home;
+  toggle.visible = !home && !outer;
   if (home) core.visible = false;
 
   renderer.render(scene, cam);

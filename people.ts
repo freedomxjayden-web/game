@@ -1,3 +1,4 @@
+import { COMBAT_TUNING as C } from "./combat";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -402,6 +403,20 @@ export function person(parent: T.Object3D, id: number) {
       s * 0.76;
   }
   const { g: held, flare } = prop(body);
+  const stripe = block(held, patch, -0.04, 0.019, 0.095, 0.012, 0.035, 0.155);
+  stripe.visible = false;
+  const finishes = C.royale.classes.map(
+    (k) => new T.MeshStandardMaterial({ color: k.color }),
+  );
+  root.userData.variant = (kind: number) => {
+    stripe.visible = kind >= 0;
+    if (kind >= 0) stripe.material = finishes[kind];
+    held.scale.set(
+      kind === 2 ? 1.26 : 1,
+      kind === 0 ? 0.87 : 1,
+      kind < 0 ? 1 : [0.72, 1.08, 1.16][kind],
+    );
+  };
   const blade = add(body);
   const silver = new T.MeshStandardMaterial({
     color: 0xc7d3db,
@@ -605,6 +620,7 @@ export function person(parent: T.Object3D, id: number) {
   batch(body);
   batch(head);
   batch(hat);
+  let flashTime = 0;
   let phase = id * 0.85,
     run = 0,
     impact = 0,
@@ -616,6 +632,7 @@ export function person(parent: T.Object3D, id: number) {
   root.userData.hit = () => (impact = 1);
   root.userData.burst = (reduce: boolean) => {
     kick = reduce ? 0.24 : 1;
+    flashTime = reduce ? 0 : C.fx.flash;
     flare.visible = !reduce;
   };
   let change = 0,
@@ -631,6 +648,8 @@ export function person(parent: T.Object3D, id: number) {
     turnLean = 0;
   root.userData.resetGait = () => {
     run = effort = landing = turnLean = impact = kick = focus = fall = 0;
+    flashTime = 0;
+    flare.visible = false;
     ready = false;
     change = guard = swordWeight = airborneBlend = 0;
     cycle = id * 0.17;
@@ -670,6 +689,7 @@ export function person(parent: T.Object3D, id: number) {
     dz = 0,
     compression = 0,
     steer = 0,
+    cover = 0,
   ) => {
     phase += dt;
     // Use distance, not clock time, to phase steps. The stance foot travels
@@ -711,7 +731,10 @@ export function person(parent: T.Object3D, id: number) {
     fall = down ? Math.min(1, fall + dt * 1.56) : 0;
     const buckle = smooth(fall, 0, 0.64),
       roll = smooth(fall, 0.29, 0.95);
-    change = Math.max(0, change - dt * 7.6);
+    change = Math.max(
+      0,
+      change - dt / C[mode as "gun" | "fists" | "sword"].swap,
+    );
     const transition = smooth(change, 0, 1);
     guard = mix(
       mode === "fists" ? 1 : 0,
@@ -734,7 +757,9 @@ export function person(parent: T.Object3D, id: number) {
     patch.emissive.setHex(0xffffff);
     patch.emissiveIntensity = impact * 0.8;
     kick *= Math.exp(-dt * 18);
-    if (kick < 0.39) flare.visible = false;
+    flashTime = Math.max(0, flashTime - dt);
+    flare.visible = flashTime > 0 && !down;
+    flare.scale.setScalar(0.45 + (0.55 * flashTime) / C.fx.flash);
     for (const a of actions) {
       const name = a.getClip().name;
       a.setEffectiveWeight(
@@ -768,10 +793,11 @@ export function person(parent: T.Object3D, id: number) {
         0.927 + (motionHip.y - 0.98) * 0.76,
         stepWeight,
       ) -
+        cover * C.cover.crouch -
         0.122 * landing -
         0.034 * attack -
         0.035 * air,
-      -0.015 - 0.064 * landing + 0.054 * attack,
+      -0.015 - 0.083 * cover - 0.064 * landing + 0.054 * attack,
     );
     h.lerp(new V(-0.155, 0.545, -0.16), buckle).lerp(
       new V(-0.225, 0.237, -0.12),
@@ -780,6 +806,7 @@ export function person(parent: T.Object3D, id: number) {
     body.position.copy(h);
     const twist =
       -0.2 -
+      0.28 * cover -
       0.11 * guard -
       0.09 * swordWeight +
       0.04 * focus +
@@ -789,6 +816,7 @@ export function person(parent: T.Object3D, id: number) {
     const look = T.MathUtils.clamp(angle, -0.94, 0.94);
     body.rotation.set(
       0.05 +
+        0.23 * cover +
         0.132 * guard +
         0.064 * swordWeight +
         0.145 * run * Math.max(0.12, localZ) -
@@ -830,7 +858,9 @@ export function person(parent: T.Object3D, id: number) {
         0.09 * turnLean,
       -0.53 * body.rotation.z * (1 - roll) + 0.095 * roll,
     );
-    const reload = Math.sin(Math.PI * T.MathUtils.clamp(loading / 1.46, 0, 1));
+    const reload = Math.sin(
+      Math.PI * T.MathUtils.clamp(loading / C.gun.reload, 0, 1),
+    );
     held.position.set(
       -0.056 - 0.056 * focus + 0.018 * Math.sin(rhythm) * stepWeight,
       0.202 +

@@ -1,3 +1,4 @@
+import { COMBAT_TUNING as C } from "./combat";
 import * as T from "three";
 import { scene } from "./scene";
 
@@ -15,7 +16,7 @@ sparks.setAttribute("color", colAttr);
 const debris = new T.Points(
   sparks,
   new T.PointsMaterial({
-    size: 0.088,
+    size: C.fx.sparkSize,
     vertexColors: true,
     blending: T.AdditiveBlending,
     transparent: true,
@@ -23,6 +24,7 @@ const debris = new T.Points(
   }),
 );
 debris.frustumCulled = false;
+debris.visible = false;
 scene.add(debris);
 
 // Pooled melee slash arc VFX
@@ -72,7 +74,7 @@ export function slashArc(
   slashGroup.rotation.set(pitch * 0.45, -yaw + Math.PI, armDir * 0.24, "YXZ");
   slashIsSword = isSword;
   slashDir = armDir;
-  slashMax = isSword ? 0.17 : 0.12;
+  slashMax = isSword ? C.sword.arcTime : C.fists.arcTime;
   slashLife = slashMax;
   swordArcMesh.visible = isSword;
   fistArcMesh.visible = !isSword;
@@ -87,8 +89,12 @@ let next = 0,
   noise: AudioBuffer | undefined;
 
 export type SoundKind =
+  | "weak"
+  | "swap"
   | "swing"
   | "swordSwing"
+  | "wave"
+  | "rapid"
   | "pulse"
   | "step"
   | "contact"
@@ -101,6 +107,25 @@ export type SoundKind =
   | "jump"
   | "land";
 
+// Sources are single-use in Web Audio. Reuse their downstream nodes once a voice ends.
+const voices: { until: number; env: GainNode; filter?: BiquadFilterNode }[] =
+  [];
+function voice(ctx: AudioContext, until: number, filtered = false) {
+  let slot = voices.find(
+    (v) => v.until <= ctx.currentTime && !!v.filter === filtered,
+  );
+  if (!slot) {
+    if (voices.length >= 40) return;
+    const env = ctx.createGain(),
+      filter = filtered ? ctx.createBiquadFilter() : undefined;
+    filter?.connect(env);
+    env.connect(ctx.destination);
+    slot = { env, filter, until };
+    voices.push(slot);
+  }
+  slot.until = until + 0.015;
+  return slot;
+}
 // Layered noise + pitched oscillator transients for crisp tactical audio feedback.
 export function sound(ctx: AudioContext, kind: SoundKind, volume = 1) {
   if (!ctx) return;
@@ -116,21 +141,26 @@ export function sound(ctx: AudioContext, kind: SoundKind, volume = 1) {
     delay = 0,
     q = 1,
   ) => {
-    const source = ctx.createBufferSource(),
-      filter = ctx.createBiquadFilter(),
-      env = ctx.createGain();
     const now = ctx.currentTime + delay;
+    const slot = voice(ctx, now + duration, true);
+    if (!slot) return;
+    const source = ctx.createBufferSource(),
+      filter = slot.filter!,
+      env = slot.env;
     source.buffer = noise!;
     filter.type = "bandpass";
     filter.Q.value = q;
-    filter.frequency.value = frequency * (0.91 + Math.random() * 0.16);
+    filter.frequency.setValueAtTime(
+      frequency * (0.91 + Math.random() * 0.16),
+      now,
+    );
     filter.frequency.exponentialRampToValueAtTime(
       Math.max(40, frequency * 0.45),
       now + duration,
     );
     env.gain.setValueAtTime(gain * volume, now);
     env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-    source.connect(filter).connect(env).connect(ctx.destination);
+    source.connect(filter);
     source.start(now, Math.random() * 0.32, duration);
   };
   const tone = (
@@ -141,19 +171,32 @@ export function sound(ctx: AudioContext, kind: SoundKind, volume = 1) {
     type: OscillatorType = "sine",
     delay = 0,
   ) => {
-    const osc = ctx.createOscillator(),
-      env = ctx.createGain();
     const now = ctx.currentTime + delay;
+    const slot = voice(ctx, now + duration);
+    if (!slot) return;
+    const osc = ctx.createOscillator(),
+      env = slot.env;
     osc.type = type;
     osc.frequency.setValueAtTime(f0 * (0.97 + Math.random() * 0.06), now);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(25, f1), now + duration);
+    osc.frequency.exponentialRampToValueAtTime(
+      Math.max(25, f1),
+      now + duration,
+    );
     env.gain.setValueAtTime(gain * volume, now);
     env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-    osc.connect(env).connect(ctx.destination);
+    osc.connect(env);
     osc.start(now);
     osc.stop(now + duration);
   };
 
+  if (kind === "weak") {
+    tone(1280, 2400, 0.12, 0.105, "triangle");
+    tone(2380, 1760, 0.08, 0.085, "sine", 0.04);
+  }
+  if (kind === "swap") {
+    burst(1450, 0.19, 0.07);
+    tone(410, 650, 0.052, 0.068, "triangle", 0.046);
+  }
   if (kind === "swing") {
     burst(560, 0.36, 0.14);
     tone(240, 90, 0.09, 0.11, "triangle");
@@ -174,6 +217,17 @@ export function sound(ctx: AudioContext, kind: SoundKind, volume = 1) {
   if (kind === "land") {
     burst(95, 0.65, 0.16);
     tone(110, 42, 0.12, 0.12, "sine");
+  }
+  if (kind === "rapid") {
+    tone(340, 92, 0.13, 0.08, "triangle");
+    burst(1850, 0.5, 0.08);
+    burst(320, 0.52, 0.11);
+  }
+  if (kind === "wave") {
+    tone(136, 38, 0.26, 0.23, "sine");
+    burst(220, 1.15, 0.32);
+    burst(980, 0.63, 0.16);
+    burst(2550, 0.34, 0.09);
   }
   if (kind === "pulse") {
     // Sub punch + crisp bolt snap + body tail
@@ -233,12 +287,13 @@ export function contact(at: T.Vector3, amount: number, hex = 0xffce75) {
     velocity[j] = (Math.random() - 0.5) * 6.2;
     velocity[j + 1] = 0.8 + Math.random() * 3.8;
     velocity[j + 2] = (Math.random() - 0.5) * 6.2;
-    life[index] = 0.15 + Math.random() * 0.2;
+    life[index] = C.fx.sparkLife * (0.55 + 0.45 * Math.random());
   }
   colAttr.needsUpdate = true;
 }
 
 export function resetMotion() {
+  debris.visible = false;
   life.fill(0);
   positions.fill(-500);
   posAttr.needsUpdate = true;
@@ -257,6 +312,7 @@ export function motion(dt: number) {
     for (let a = j; a < j + 3; a++) positions[a] += velocity[a] * dt;
     if (life[i] <= 0) positions[j + 1] = -500;
   }
+  debris.visible = active;
   if (active) posAttr.needsUpdate = true;
 
   if (slashLife > 0) {

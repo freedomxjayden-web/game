@@ -12,10 +12,12 @@ try {
       hasTouch: mobile,
       isMobile: mobile,
     });
-    p.on("pageerror", console.error);
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
     p.on("console", (m) => {
-      if (m.type() === "error") console.log(m.text());
+      if (m.type() === "error") errors.push(m.text());
     });
+
     await p.goto(
       mobile
         ? process.env.TIDE_URL || "http://127.0.0.1:8783"
@@ -47,7 +49,23 @@ try {
     await p.click("#ready");
     await p.waitForTimeout(350);
     await snap(1);
+    if (mobile) await p.tap("#cover");
+    else await p.keyboard.press("q");
+    await p.waitForTimeout(880);
+    if ((await p.textContent("#cover")) !== "離開") throw Error("cover entry");
+    await snap(9);
+    if (mobile) await p.tap("#cover");
+    else await p.keyboard.press("q");
+    if ((await p.textContent("#cover")) !== "掩體") throw Error("cover exit");
+    if (mobile) await p.tap("#pause");
+    else await p.keyboard.press("Escape");
+    await p.getByText("重新開始").click();
+    await p.waitForTimeout(410);
     if (mobile) {
+      await p.tap("#dodge");
+      await p.waitForTimeout(300);
+      if (!(await p.locator("#dodge.cooling").count()))
+        throw Error("touch dodge");
       await p.tap("#scope");
       await p.waitForTimeout(210);
       if (
@@ -100,7 +118,26 @@ try {
       await p.keyboard.press("Space");
       await p.waitForTimeout(255);
       await snap(5);
-      await p.keyboard.press("q");
+      await p.keyboard.down("Tab");
+      await p.keyboard.press("d");
+      await p.waitForTimeout(270);
+      if (
+        !(await p.isVisible("#wheel")) ||
+        (await p.innerText("#wheelSelection")) !== "武士刀"
+      )
+        throw Error("wheel select");
+      await snap(8);
+      await p.keyboard.press("a");
+      if ((await p.innerText("#wheelSelection")) !== "主槍")
+        throw Error("wheel reverse");
+      await p.keyboard.press("d");
+      await p.keyboard.up("Tab");
+      await p.waitForTimeout(310);
+      if (
+        (await p.isVisible("#wheel")) ||
+        (await p.innerText("#ammo")) !== "武士刀"
+      )
+        throw Error("wheel commit");
       await p.waitForTimeout(240);
       await snap(4);
       await p.keyboard.down("w");
@@ -122,6 +159,7 @@ try {
     await snap(7);
     await p.locator("#hud").waitFor();
     console.log("passed", p.url());
+    if (errors.length) throw Error(errors.join(" | "));
     await p.close();
   }
 } finally {

@@ -871,3 +871,380 @@ input {
     left: 5%;
   }
 }
+#event,
+#status {
+  position: absolute;
+  left: max(4%, env(safe-area-inset-left));
+  top: 6%;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  background: #061b30cf;
+  padding: 6px 10px;
+  border-left: 3px solid #ffb16c;
+  max-width: 31%;
+  border-radius: 2px;
+}
+#status {
+  top: calc(6% + 38px);
+  color: #abf4ff;
+  border-color: #46dcff;
+  font-size: 13px;
+}
+#status:empty {
+  display: none;
+}
+#hp.low {
+  color: #ffb5a6;
+  background: #481619db;
+}
+#hp.low:after {
+  background: #ff6750;
+}
+#cross.weak:before {
+  filter: drop-shadow(0 0 3px #62efff);
+  border: 2px solid #6fffff;
+  border-radius: 50%;
+}
+#dmgDir:after {
+  content: "";
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-bottom: 10px solid #ff593d;
+}
+.mobile #hp {
+  left: auto;
+  right: 51%;
+  white-space: nowrap;
+}
+@media (max-height: 500px) {
+  #status,
+  #event {
+    font-size: 11px;
+    left: 2%;
+    padding: 4px 7px;
+  }
+  #status {
+    top: calc(6% + 32px);
+  }
+}
+#dodge {
+  right: calc(9% + var(--padSize) + 71px);
+  bottom: calc(9% + 17px);
+  font-variant-numeric: tabular-nums;
+}
+#dodge.cooling {
+  color: #b2c5cd;
+  border-style: dashed;
+  background: #071826a1;
+}
+#shortcuts {
+  white-space: normal;
+  width: max-content;
+  max-width: 54%;
+  line-height: 1.6;
+  pointer-events: none;
+}
+.mobile #shortcuts {
+  display: block;
+  max-width: 36%;
+  font-size: 11px;
+  bottom: 15%;
+  padding: 4px 8px;
+}
+@media (max-width: 700px) and (orientation: landscape) {
+  #dodge {
+    right: calc(6% + var(--padSize) + 60px);
+    bottom: calc(9% + 9px);
+  }
+  .mobile #shortcuts {
+    max-width: 32%;
+    bottom: 19%;
+    font-size: 10px;
+  }
+}
+#shortcuts {
+  word-break: keep-all;
+  text-wrap: balance;
+}
+.mobile #shortcuts {
+  left: 46%;
+  max-width: 34%;
+}
+.left.mobile #shortcuts {
+  left: 54%;
+}
+@media (max-width: 700px) {
+  .mobile #shortcuts {
+    left: 44%;
+    max-width: 29%;
+  }
+  .left.mobile #shortcuts {
+    left: 56%;
+  }
+}
+#cover {
+  right: calc(9% + var(--padSize) + 71px);
+  bottom: calc(9% + var(--padSize) + 5px);
+  border-color: #78d5ee;
+}
+#cover.active {
+  background: #09617ce6;
+}
+@media (max-width: 700px) and (orientation: landscape) {
+  #cover {
+    right: calc(6% + var(--padSize) + 60px);
+  }
+}
+#hud.selecting :is(#cross, #marker, #notice, #reloadBar, #shortcuts, #bars) {
+  visibility: hidden;
+}
+#wheel {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, #04132133, #02122085);
+  z-index: 3;
+}
+.dial {
+  position: relative;
+  display: flex;
+  width: min(54vh, 64vw, 380px);
+  aspect-ratio: 1;
+  gap: 4px;
+  border-radius: 50%;
+  outline: 1px solid #d5edff77;
+  outline-offset: 6px;
+  box-shadow: 0 10px 54px #00101b99;
+  animation: wheelIn 0.14s ease-out;
+}
+.slot {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  background: #051624dd;
+  color: #bed2dc;
+  border: 2px solid #7aa6b150;
+  font-size: clamp(12px, 2vh, 16px);
+}
+.ranged {
+  border-radius: 100% 0 0 100%/50% 0 0 50%;
+  padding-right: 17%;
+}
+.close {
+  border-radius: 0 100% 100% 0/0 50% 50% 0;
+  padding-left: 17%;
+}
+#wheel.primarySelected .ranged,
+#wheel:not(.primarySelected) .close {
+  background: linear-gradient(140deg, #cc4d1ce6, #672e22ec);
+  color: white;
+  border-color: #ffac66;
+}
+.dial svg {
+  display: block;
+  width: clamp(38px, 10vh, 78px);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+#wheel.withSword #wheelIcons svg:last-child,
+#wheel:not(.withSword) #wheelIcons svg:first-child {
+  display: none;
+}
+.hub {
+  position: absolute;
+  inset: 31%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4%;
+  border-radius: 50%;
+  background: #071925;
+  border: 2px solid #84c9d5;
+  box-shadow: 0 0 0 5px #02111ae3;
+  font-size: clamp(14px, 3vh, 23px);
+}
+.hub small,
+.hub span {
+  font-size: clamp(10px, 1.7vh, 13px);
+  color: #99e4f1;
+  letter-spacing: 0.08em;
+}
+.wheelHint {
+  position: absolute;
+  top: 109%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: #03141fde;
+  padding: 9px 16px;
+  border-radius: 5px;
+  font-size: 14px;
+}
+.wheelHint kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  border: 1px solid #d3f1ff77;
+  border-radius: 4px;
+  color: #adf3ff;
+}
+@keyframes wheelIn {
+  from {
+    opacity: 0;
+    transform: scale(0.93);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dial {
+    animation: none;
+  }
+}
+#battle {
+  border-color: #77dfed;
+  background: #104254de;
+  color: #c1f7ff;
+}
+#battle:hover {
+  background: #157789;
+}
+#classes button {
+  font-size: clamp(12px, 1.35vw, 16px);
+  height: 43px;
+}
+#classes button:nth-child(2) {
+  flex: 1.5;
+}
+#prep:has(#portKit:not([hidden])) .klabel {
+  margin: 1.4vh 0 0.7vh;
+}
+#radar,
+#className {
+  display: none;
+}
+.battle #radar {
+  display: block;
+  position: absolute;
+  inset: 3% auto auto 2%;
+  width: min(18vh, 16vw);
+  height: auto;
+  border: 1px solid #c5e3e980;
+  border-radius: 7px;
+  opacity: 0.95;
+}
+.battle #event,
+.battle #status {
+  left: calc(min(18vh, 16vw) + 3%);
+}
+.battle #className {
+  display: block;
+  position: absolute;
+  bottom: 14%;
+  right: 5%;
+  background: #071929d9;
+  padding: 4px 10px;
+  font-size: 14px;
+  border-right: 3px solid #ffa763;
+}
+.battle #goal {
+  white-space: nowrap;
+}
+.battle.outside #goal {
+  background: #bc351e;
+}
+#interact {
+  position: absolute;
+  top: 64%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #09263bf5;
+  color: #ffda8f;
+  border: 1px solid #ffa245;
+  padding: 9px 15px;
+  border-radius: 6px;
+  pointer-events: auto;
+  white-space: nowrap;
+  z-index: 2;
+}
+.mobile #interact {
+  left: 76%;
+  top: 33%;
+  font-size: 13px;
+}
+.left.mobile #interact {
+  left: 24%;
+}
+.mobile .battle #className {
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  bottom: 10.5%;
+  font-size: 11px;
+}
+.driving
+  :is(#cross, #fire, #swap, #jump, #cover, #dodge, #scope, #ammo, #reloadBar) {
+  display: none;
+}
+.driving #interact {
+  top: 70%;
+}
+.driving #className {
+  bottom: 6%;
+  font-size: 16px;
+}
+@media (max-height: 500px) {
+  #prep:has(#portKit:not([hidden])) .kit {
+    padding: 5px 0;
+  }
+  #prep:has(#portKit:not([hidden])) #tip {
+    font-size: 11px;
+    margin: 5px 0;
+  }
+  #prep:has(#portKit:not([hidden])) #sword,
+  #prep:has(#portKit:not([hidden])) #fists {
+    height: 48px;
+  }
+  #classes button {
+    height: 31px;
+  }
+}
+@media (max-width: 700px) {
+  #home .actions {
+    gap: 6px;
+  }
+  #home .actions button {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+}
+
+#sizes {
+  align-items: center;
+  margin-top: 1vh;
+  font-size: 13px;
+  color: #ceeff7;
+}
+#sizes button {
+  height: clamp(32px, 5vh, 42px);
+  font-size: 14px;
+  padding: 0 6px;
+}
+@media (max-height: 500px) {
+  #prep:has(#portKit:not([hidden])) .klabel {
+    margin: 3px 0;
+  }
+  #prep:has(#portKit:not([hidden])) h2 {
+    display: none;
+  }
+}

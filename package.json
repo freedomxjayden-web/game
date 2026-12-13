@@ -7,7 +7,7 @@
     "doc": "docs"
   },
   "scripts": {
-    "test": "vite build --minify false --outDir test-build && node simulate.mjs && node check.mjs",
+    "test": "vite build --minify false --outDir test-build && node simulate.mjs && node check.mjs && node royale-check.mjs",
     "dev": "vite",
     "build": "vite build --base=./ && node standalone.mjs",
     "build:pages": "vite build --base=./"

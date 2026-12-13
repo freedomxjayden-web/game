@@ -30,12 +30,13 @@
         </div>
       </header>
       <main>
-        <small><i></i> 第三人稱射擊　 /　 3 VS 3</small>
+        <small><i></i> 第三人稱射擊　 /　 單人對戰</small>
         <h1>潮汐速遞</h1>
         <div class="sub">TIDE <em>RELAY</em><span>///</span></div>
-        <p>搶奪電芯，切換光橋，率先送回 5 枚電芯。</p>
+        <p>組隊搶奪電芯，或獨闖外港，成為最後倖存者。</p>
         <div class="actions">
-          <button class="primary" id="start">▶　準備對戰</button
+          <button class="primary" id="start">▶　3v3 奪芯</button
+          ><button id="battle">大逃殺</button
           ><button id="guide">遊玩指南</button>
         </div>
       </main>
@@ -45,8 +46,19 @@
     </section>
     <section hidden id="prep">
       <div class="kit">
-        <small><i></i>雨後渡口　 /　 3 VS 3</small>
+        <small><i></i><span id="mapTitle">雨後渡口　 /　 3 VS 3</span></small>
         <h2>戰前配裝</h2>
+        <div id="portKit" hidden>
+          <div id="sizes" class="choices" role="group" aria-label="參戰人數">
+            參戰人數
+          </div>
+          <div class="klabel">主武器</div>
+          <div id="classes" class="choices">
+            <button id="smg">衝鋒槍</button
+            ><button id="auto">自動突擊步槍</button
+            ><button id="scatter">散彈槍</button>
+          </div>
+        </div>
         <div class="klabel">01　近戰裝備</div>
         <div class="choices">
           <button id="fists">
@@ -76,6 +88,9 @@
       </div>
     </section>
     <section hidden id="hud">
+      <canvas id="radar" width="200" height="224"></canvas>
+      <div id="className"></div>
+      <div id="interact" hidden></div>
       <div id="bars"></div>
       <div id="dmgDir"></div>
       <div id="score"></div>
@@ -88,11 +103,37 @@
       <div id="marker">◆</div>
       <div id="hp"></div>
       <div id="ammo"></div>
+      <div id="event" hidden></div>
+      <div id="status"></div>
       <div id="notice"></div>
       <div id="shortcuts"></div>
+      <div id="wheel" hidden>
+        <div class="dial">
+          <div class="slot ranged">
+            <svg viewBox="0 0 90 56">
+              <path
+                d="M4 21h18l4-5h22l3 4h21v4h13v5H59l-4 4H42l3 10H34l-4-11h-6l-5 11h-9l5-14H4zM32 16v-5h13v5"
+              /></svg
+            ><span id="wheelGun">主槍</span>
+          </div>
+          <div class="slot close">
+            <div id="wheelIcons"></div>
+            <span id="wheelMelee"></span>
+          </div>
+          <div class="hub">
+            <small>裝備</small><b id="wheelSelection"></b
+            ><span id="wheelDetail"></span>
+          </div>
+          <div class="wheelHint">
+            <kbd>A</kbd> <kbd>D</kbd> 切換　放開 <kbd>Tab</kbd> 確認
+          </div>
+        </div>
+      </div>
       <div id="touch">
         <div id="pad"><div id="stick"></div></div>
         <div id="scope" class="actionKey">瞄準</div>
+        <div id="cover" class="actionKey">掩體</div>
+        <div id="dodge" class="actionKey">閃避</div>
         <div id="jump" class="actionKey">跳躍</div>
         <div id="swap" class="actionKey">切換</div>
         <div id="fire">射擊</div>
