@@ -174,7 +174,7 @@ window.sim=()=>{
  }
  out.push(score.join(':'));check(state==='end','finished')
  }
- lobby(true);beginClose=false;startingClass=0;
+ lobby(true);beginClose=false;startingClass="smg";
  for(const size of [24,40,16]){
  document.querySelector('#sizes button[value="'+size+'"]').click()
  start();update(.016,0)
@@ -203,12 +203,12 @@ window.sim=()=>{
  keys.add("KeyD");update(.03,0);check(yaw>0,"steer")
  interact();check(!driving&&!blocked(me.p.x,me.p.z)&&!parked(me.p.x,me.p.z),"safe exit")
  for(const [i,ammo] of [30,24,6].entries()){
-  startingClass=i;start()
+  startingClass=["smg","auto","scatter"][i];start()
   fire(me,new V(0,0,-1));check(me.load===ammo-1,"class "+i)
   me.load=1;fire(me,new V(0,0,-1));check(me.reload>0,"class reload "+i)
  }
  start();me.p.copy(port.spares[0].g.position);interact()
- check(me.kind===0&&!port.spares[0].g.visible&&me.load===30,"loot swap")
+ check(me.kind==="smg"&&!port.spares[0].g.visible&&me.load===30,"loot swap")
  start();me.p.copy(port.spares[3].g.position);me.hp=45;interact()
  check(me.hp===85&&!port.spares[3].g.visible,"med kit")
  start();me.shield=0;remaining=9;zoneTick=0;update(.016,0)
@@ -224,13 +224,35 @@ window.sim=()=>{
  check(state==="end"&&me.dead>0&&document.querySelector("#panel").textContent.includes("名"),"royale survival ranking")
  lobby(false);start();update(.016,0)
  check(actors.length===6&&!port.world.visible&&core.visible&&me.load===18&&boundX===8.55,"restore relay")
+ for(const spec of specs){
+  startingClass=spec.slot==="primary"?spec.id:"auto";sideId=spec.slot==="sidearm"?spec.id:"shade";sideStart=spec.slot==="sidearm";
+  start();const full=me.load;buffer=.13;shoot=true;
+  for(let i=0;i<16;i++)update(.02,.02*i)
+  check(me.kind===spec.id&&(spec.mode==="auto"?full-me.load>=2:full-me.load===(spec.mode==="burst"?3:1)),"trigger "+spec.id)
+  shoot=false;me.load=1;me.cd=0;fire(me,new V(0,0,-1));check(me.reload>0,"empty reload "+spec.id)
+ }
+ startingClass="auto";sideStart=false;sideId="onyx";start();me.load=5;me.cd=.52;refill();choose("sidearm");
+ check(me.kind==="onyx"&&me.load===6&&!me.reload,"sidearm cancels reload")
+ for(let i=0;i<14;i++)update(.02,.02*i)
+ me.load=3;choose("primary");check(me.load===5&&me.cd>0&&me.kit.sidearm.load===3,"independent timers and ammo")
+ start();switchShoulder();for(let i=0;i<20;i++)follow(.02);check(cam.position.x<me.p.x,"left shoulder")
+ switchShoulder();for(let i=0;i<20;i++)follow(.02);check(cam.position.x>me.p.x,"right shoulder")
+ startingClass="scatter";start();const ally=actors[1];ally.shield=0;ally.p.set(.22,0,11);foe.shield=0;foe.p.set(0,0,12)
+ fire(me,new V(0,0,-1));check(ally.hp===100&&foe.hp<100,"scatter excludes teammate")
+ lobby(true);start();me.kit.primary.load=4;me.p.copy(port.spares[9].g.position);interact()
+ check(me.kind==="onyx"&&me.kit.primary.load===4,"sidearm crate preserves primary")
+ start();foe.hp=29;foe.p.copy(port.spares[3].g.position);supplies(foe);check(foe.hp===69&&!port.spares[3].g.visible,"bot health")
+ start();me.shield=0;foe.p.set(0,0,40);foe.reload=1;foe.load=0;ai(foe,.01);check(foe.active==="sidearm","bot switches")
+ for(const [index,value] of [.52,.68,.84].entries()){opts.difficulty=index;apply();check(D.damage===value,"difficulty "+index)}
+ opts.difficulty=1;apply()
  out.push({checks:count});return out
 }`,
     }),
   );
   await p.goto("http://127.0.0.1:8783");
   await p.waitForFunction(() => window.sim !== undefined);
-  console.log(await p.evaluate(() => window.sim()));
+  const result = await p.evaluate(() => window.sim());
+  console.log(result.at(-1));
   if (errors.length) throw Error(errors.join(" | "));
 } finally {
   await b.close();

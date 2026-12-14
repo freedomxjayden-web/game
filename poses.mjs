@@ -28,7 +28,7 @@ renderer.setPixelRatio(1);renderer.setSize(360,460)
 const camera=cam;camera.fov=34;camera.aspect=360/460;camera.updateProjectionMatrix()
 window.samples=(gear,rot,speed,frames,other={})=>{
 const u=actor.userData
-u.resetGait()
+u.variant(other.style??"auto");u.resetGait()
 const results=[]
 const side=other.side||0
 const dt=1/60
@@ -81,6 +81,18 @@ return results}`,
     [["gun", 1.42, -4, [31, 38, 45, 52]]],
     [["sword", 1.12, 0, [66, 71, 75, 83], { jump: true }]],
     [["gun", 0, 0, [53, 60, 66, 74], { down: true }]],
+    ...[
+      "smg",
+      "auto",
+      "scatter",
+      "falcon",
+      "tide",
+      "trident",
+      "shade",
+      "onyx",
+    ].map((style) =>
+      [0, 1.36, 3].map((rot) => ["gun", rot, 0, [36], { aim: 1, style }]),
+    ),
   ];
   const { writeFileSync } = await import("node:fs");
   let n = 0;
@@ -93,6 +105,7 @@ return results}`,
           Buffer.from(data.split(",")[1], "base64"),
         );
     }
+  console.log(n, "pose samples");
 } finally {
   await browser.close();
 }

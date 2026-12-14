@@ -119,7 +119,7 @@ try {
       await p.waitForTimeout(255);
       await snap(5);
       await p.keyboard.down("Tab");
-      await p.keyboard.press("d");
+      await p.keyboard.press("a");
       await p.waitForTimeout(270);
       if (
         !(await p.isVisible("#wheel")) ||
@@ -127,10 +127,10 @@ try {
       )
         throw Error("wheel select");
       await snap(8);
-      await p.keyboard.press("a");
-      if ((await p.innerText("#wheelSelection")) !== "主槍")
-        throw Error("wheel reverse");
       await p.keyboard.press("d");
+      if ((await p.innerText("#wheelSelection")) !== "自動突擊步槍")
+        throw Error("wheel reverse");
+      await p.keyboard.press("a");
       await p.keyboard.up("Tab");
       await p.waitForTimeout(310);
       if (

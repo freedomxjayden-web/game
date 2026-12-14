@@ -1,7 +1,9 @@
+import { harbourLight } from "./finishes";
+import { catalog, type WeaponId } from "./arsenal";
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { box, scene } from "./scene";
-import { concrete, skylineGlass, softShadow, decal } from "./surfaces";
+import { pools, concrete, skylineGlass, softShadow, decal } from "./surfaces";
 import { COMBAT_TUNING as C } from "./combat";
 
 const B = C.royale,
@@ -107,7 +109,40 @@ function vehicle(color: number) {
   part(0, 0.92, 1.944, 0.51, 0.14, 0.03, yellow);
   for (let i = -2; i <= 2; i++)
     part(i * 0.18, 0.9, -1.94, 0.09, 0.29, 0.06, ink);
+  const paint = new T.MeshStandardMaterial({
+    color,
+    metalness: 0.6,
+    roughness: 0.26,
+  });
+  const glass = new T.MeshStandardMaterial({
+    color: 0x263952,
+    metalness: 0.69,
+    roughness: 0.1,
+  });
+  for (const m of body.children)
+    if (m instanceof T.Mesh) {
+      const col = m.material.color.getHex();
+      if (col === color) m.material = paint;
+      if ([0x172e3e, 0x29475b].includes(col)) m.material = glass;
+      if ([0xffedbb, 0xff451f, 0xff4732].includes(col))
+        m.material = new T.MeshBasicMaterial({ color: col });
+    }
   batch(body);
+  const rear = new T.SpriteMaterial({
+    map: harbourLight(),
+    transparent: true,
+    opacity: 0.8,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    color: 0xff3914,
+  });
+  for (const side of [-1, 1]) {
+    const glow = new T.Sprite(rear);
+    glow.scale.set(0.96, 0.69, 1);
+    glow.position.set(side * 0.78, 0.91, 1.99);
+    root.add(glow);
+  }
+
   const shade = new T.Mesh(new T.PlaneGeometry(3.9, 6), softShadow());
   shade.rotation.x = -Math.PI / 2;
   shade.position.y = 0.067;
@@ -219,6 +254,19 @@ export function createPort() {
       tile(x, 6.65, z, 12.25, 0.22, 8.3, ink);
       tile(x, 7, z, 4, 0.6, 2, 0x525d62);
       for (const f of [-1, 1]) {
+        for (let j = -2; j <= 2; j++)
+          box(
+            land,
+            x + j * 2.19,
+            4.53,
+            z + f * 4.09,
+            1.92,
+            0.51,
+            0.08,
+            j % 3 ? 0xffba76 : 0x5c798b,
+            0,
+            true,
+          );
         tile(x, 5.5, z + f * 4, 12, 0.93, 0.13, c);
         tile(x, 1.88, z + f * 4.03, 6, 3.75, 0.1, 0x344552);
         for (let i = 0; i < 13; i++)
@@ -266,6 +314,7 @@ export function createPort() {
         tile(sx * (8 + j * 2.4), 0.014, sz * 46, 0.09, 0.014, 4.4, white);
     }
   batch(land);
+  pools(labels, true);
   const cars = lots.map(([x, z, angle], i) => {
     const model = vehicle(
       [0xe0812b, 0x257997, 0xb34332, 0x50837a, 0xd5c4a0, 0x5074ae][i],
@@ -296,11 +345,25 @@ export function createPort() {
     [35, -21],
     [5, 5],
     [-5, -5],
+    [0, 19],
+    [0, -19],
   ].map(([x, z], i) => {
     const g = new T.Group();
     world.add(g);
     g.position.set(x, 0.08, z);
-    const kind = i % 4;
+    const loot: (WeaponId | "health")[] = [
+      "smg",
+      "auto",
+      "scatter",
+      "health",
+      "falcon",
+      "tide",
+      "trident",
+      "health",
+      "shade",
+      "onyx",
+    ];
+    const kind = loot[i];
     box(g, 0, 0.32, 0, 1.25, 0.6, 0.83, ink);
     box(
       g,
@@ -310,12 +373,12 @@ export function createPort() {
       1.3,
       0.13,
       0.9,
-      kind === 3 ? 0x4ede87 : B.classes[kind].color,
+      kind === "health" ? 0x4ede87 : catalog[kind].color,
       0,
       true,
     );
     for (const s of [-1, 1]) box(g, s * 0.4, 0.35, 0, 0.08, 0.68, 0.92, white);
-    if (kind === 3) {
+    if (kind === "health") {
       box(g, 0, 1.12, 0, 0.16, 0.62, 0.16, 0x4ede87, 0, true);
       box(g, 0, 1.12, 0, 0.62, 0.16, 0.16, 0x4ede87, 0, true);
     }

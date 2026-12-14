@@ -1,9 +1,12 @@
-import { person } from "./people";
+import { harbourLight, studioWall } from "./finishes";
+import type { WeaponId } from "./arsenal";
+import { person, showcase } from "./people";
 import {
   skylineGlass,
   steel,
   concrete,
   atmosphere,
+  pools,
   decal,
   softShadow,
 } from "./surfaces";
@@ -70,10 +73,16 @@ renderer.toneMappingExposure = 1.12;
 atmosphere(scene, portrait);
 function light(g: T.Scene, studio = false) {
   g.add(new T.HemisphereLight(0xc1d6ff, 0x7d7470, studio ? 1.08 : 1.32));
-  const sun = new T.DirectionalLight(0xffdfb5, studio ? 4.8 : 3.45);
-  sun.position.set(studio ? -4 : 22, studio ? 6 : 21, studio ? 4 : -6);
+  const sun = new T.DirectionalLight(
+    studio ? 0xffe1bd : 0xffb47d,
+    studio ? 3.55 : 3.45,
+  );
+  sun.position.set(studio ? -4 : 22, studio ? 6 : 12, studio ? 4 : -14);
   g.add(sun);
   if (studio) {
+    const softbox = new T.DirectionalLight(0xaddcff, 1.28);
+    softbox.position.set(4, 0.5, 5);
+    g.add(softbox);
     const rim = new T.DirectionalLight(0x97c8ff, 5);
     rim.position.set(5, 3, -3);
     g.add(rim);
@@ -96,12 +105,12 @@ function light(g: T.Scene, studio = false) {
   return sun;
 }
 const key = light(scene);
-const fill = new T.DirectionalLight(0xbad9ff, 0.78);
+const fill = new T.DirectionalLight(0x82cfff, 1.08);
 fill.position.set(-4, 4, 6);
 scene.add(fill);
 light(portrait, true);
-export function quality(low: boolean) {
-  const n = low ? 1024 : 2048;
+export function quality(low: boolean, level = 2) {
+  const n = [768, 1024, 2048][level];
   if (key.shadow.mapSize.x !== n) {
     key.shadow.mapSize.set(n, n);
     key.shadow.map?.dispose();
@@ -133,7 +142,7 @@ export function outerPort(active: boolean) {
     bottom: -size,
     far: active ? 250 : 70,
   });
-  key.position.set(22, 21, -6).multiplyScalar(active ? 4 : 1);
+  key.position.set(22, 12, -14).multiplyScalar(active ? 4 : 1);
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.needsUpdate = true;
   (scene.fog as T.FogExp2).density = active ? 0.011 : 0.021;
@@ -446,6 +455,40 @@ for (const s of [-1, 1]) {
   slab(0, 3.2, s * 15, 5.5, 0.38, 0.45, c);
 }
 // Batch the static port by material.
+pools(dockLabels, false);
+for (const sign of [-1, 1])
+  for (const z of [-15, -7, 0, 7, 15]) {
+    const x = sign * 9.32;
+    slab(x, 2.6, z, 0.1, 5.2, 0.11, ink);
+    slab(x - sign * 0.32, 5.17, z, 0.78, 0.094, 0.18, ink);
+    box(
+      map,
+      x - sign * 0.55,
+      5.1,
+      z,
+      0.36,
+      0.07,
+      0.16,
+      z === 0 ? 0x85faff : 0xffce80,
+      0,
+      true,
+    );
+  }
+const lampGlow = new T.SpriteMaterial({
+  map: harbourLight(),
+  transparent: true,
+  opacity: 0.72,
+  depthWrite: false,
+  blending: T.AdditiveBlending,
+  color: 0xffc380,
+});
+for (const sign of [-1, 1])
+  for (const z of [-15, -7, 7, 15]) {
+    const halo = new T.Sprite(lampGlow);
+    halo.position.set(sign * 8.77, 5.06, z);
+    halo.scale.set(1.94, 1.31, 1);
+    dockLabels.add(halo);
+  }
 const batches = new Map<T.Material, T.BufferGeometry[]>();
 for (const m of [...map.children])
   if (m instanceof T.Mesh) {
@@ -498,14 +541,52 @@ renderer.autoClear = false;
 const lens = new T.PerspectiveCamera(32, 1, 0.05, 20);
 const hero = person(portrait, 0);
 hero.rotation.y = -0.48;
+const stand = group(portrait);
+const backdrop = new T.Mesh(
+  new T.PlaneGeometry(),
+  new T.MeshBasicMaterial({ map: studioWall(), toneMapped: false }),
+);
+backdrop.visible = false;
+portrait.add(backdrop);
+const productKey = new T.DirectionalLight(0xfff1d7, 0);
+productKey.position.set(2, 1, 5);
+portrait.add(productKey);
+let exhibited: WeaponId | undefined,
+  span = 1;
+const sizes = new T.Vector3(),
+  anchor = new T.Vector3();
 let prior = 0;
-export function paint(home: boolean, t: number, preview = "", kind = -1) {
+export function paint(
+  home: boolean,
+  t: number,
+  preview = "",
+  kind: WeaponId = "auto",
+  spin = 0,
+  view = "full",
+) {
   renderer.clear();
   if (home) {
     cam.position.set(-2, 1.23, 12);
     cam.lookAt(4.6, 3, -6);
     cam.rotation.z = 0.045;
+    const detail = !!preview && view === "item" && preview === "gun",
+      faceView = !!preview && view === "head";
+    hero.visible = !detail;
+    stand.visible = backdrop.visible = detail;
+    productKey.intensity = detail ? 2.9 : 0;
+    if (detail && kind !== exhibited) {
+      stand.clear();
+      const item = showcase(kind);
+      const bounds = new T.Box3().setFromObject(item);
+      bounds.getCenter(item.position).negate();
+      span = bounds.getSize(sizes).z;
+      stand.add(item);
+      exhibited = kind;
+    }
     lens.aspect = cam.aspect;
+    if (detail || faceView)
+      lens.setViewOffset(cam.aspect, 1, -cam.aspect * 0.282, 0, cam.aspect, 1);
+    else if (lens.view?.enabled) lens.clearViewOffset();
     lens.updateProjectionMatrix();
     hero.userData.variant(kind);
     hero.userData.pose(preview || "gun");
@@ -513,9 +594,13 @@ export function paint(home: boolean, t: number, preview = "", kind = -1) {
     const facing =
       preview === "sword" ? -0.86 : preview === "fists" ? -0.58 : -0.39;
     hero.rotation.y +=
-      (facing + 0.035 * Math.sin(t) - hero.rotation.y) *
+      (spin +
+        (faceView ? -0.19 : facing) +
+        0.035 * Math.sin(t) -
+        hero.rotation.y) *
       (1 - Math.exp(-13 * dt));
     hero.userData.stride(0, dt, preview ? 0 : 0.12);
+    if (detail) stand.rotation.set(0.09, 1.28 + spin, -0.1, "YXZ");
     prior = t;
     lens.position.z = preview ? 3.95 : cam.aspect < 1 ? 2.28 : 1.95;
     hero.position.set(
@@ -527,6 +612,22 @@ export function paint(home: boolean, t: number, preview = "", kind = -1) {
       preview ? -0.932 : cam.aspect < 1 ? -1.34 : -1.386,
       0,
     );
+    if (detail) {
+      lens.position.z = Math.max(
+        span * 1.95,
+        (span * 5.15) / cam.aspect,
+        sizes.y * 3.12,
+      );
+      backdrop.position.z = -1;
+      const h = 2 * (lens.position.z + 1) * Math.tan((16 * Math.PI) / 180);
+      backdrop.scale.set(h * cam.aspect * 0.435, h * 1.01, 1);
+    }
+    if (faceView) {
+      hero.position.set(0, 0, 0);
+      hero.userData.portraitAnchor(anchor);
+      hero.position.set(-anchor.x, -anchor.y + 0.008, -anchor.z);
+      lens.position.z = Math.max(1.12, 1.43 / cam.aspect);
+    }
   }
   toggle.visible = !home && !outer;
   if (home) core.visible = false;

@@ -1,3 +1,5 @@
+import type { WeaponId } from "./arsenal";
+import { resetAir } from "./atmosphere";
 import { COMBAT_TUNING as C } from "./combat";
 import * as T from "three";
 import { scene } from "./scene";
@@ -26,6 +28,25 @@ const debris = new T.Points(
 debris.frustumCulled = false;
 debris.visible = false;
 scene.add(debris);
+// Each glowing head has a short, fading line behind it. Never join separate hits.
+const tails = new T.BufferGeometry(),
+  tailPos = new Float32Array(MAX_SPARKS * 6),
+  tailRGB = new Float32Array(MAX_SPARKS * 6);
+tails.setAttribute("position", new T.BufferAttribute(tailPos, 3));
+tails.setAttribute("color", new T.BufferAttribute(tailRGB, 3));
+const streaks = new T.LineSegments(
+  tails,
+  new T.LineBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    opacity: 0.84,
+  }),
+);
+streaks.visible = false;
+streaks.frustumCulled = false;
+scene.add(streaks);
 
 // Pooled melee slash arc VFX
 const slashGroup = new T.Group();
@@ -89,6 +110,10 @@ let next = 0,
   noise: AudioBuffer | undefined;
 
 export type SoundKind =
+  | WeaponId
+  | "crash"
+  | "water"
+  | "deck"
   | "weak"
   | "swap"
   | "swing"
@@ -115,7 +140,7 @@ function voice(ctx: AudioContext, until: number, filtered = false) {
     (v) => v.until <= ctx.currentTime && !!v.filter === filtered,
   );
   if (!slot) {
-    if (voices.length >= 40) return;
+    if (voices.length >= C.audio.voices) return;
     const env = ctx.createGain(),
       filter = filtered ? ctx.createBiquadFilter() : undefined;
     filter?.connect(env);
@@ -189,6 +214,27 @@ export function sound(ctx: AudioContext, kind: SoundKind, volume = 1) {
     osc.stop(now + duration);
   };
 
+  if (kind in C.audio.tones) {
+    const [base, edge, tail] = C.audio.tones[kind as WeaponId];
+    burst(base, 1.5, tail);
+    burst(edge, 0.46, 0.08);
+    tone(base * 1.4, base * 0.48, 0.16, tail);
+    burst(edge * 0.32, 0.29, tail * 0.78, 0.067);
+    return;
+  }
+  if (kind === "crash") {
+    burst(140, 1.6, 0.48);
+    burst(2400, 0.62, 0.23);
+    tone(135, 40, 0.2, 0.34);
+  }
+  if (kind === "water") {
+    burst(1900, 0.57, 0.27);
+    burst(570, 0.4, 0.14, 0.043);
+  }
+  if (kind === "deck") {
+    tone(320, 106, 0.095, 0.19);
+    burst(990, 0.25, 0.15);
+  }
   if (kind === "weak") {
     tone(1280, 2400, 0.12, 0.105, "triangle");
     tone(2380, 1760, 0.08, 0.085, "sine", 0.04);
@@ -293,7 +339,8 @@ export function contact(at: T.Vector3, amount: number, hex = 0xffce75) {
 }
 
 export function resetMotion() {
-  debris.visible = false;
+  resetAir();
+  streaks.visible = debris.visible = false;
   life.fill(0);
   positions.fill(-500);
   posAttr.needsUpdate = true;
@@ -302,6 +349,7 @@ export function resetMotion() {
 }
 
 export function motion(dt: number) {
+  let count = 0;
   let active = false;
   for (let i = 0; i < life.length; i++) {
     if (life[i] <= 0) continue;
@@ -311,6 +359,23 @@ export function motion(dt: number) {
     velocity[j + 1] -= 11 * dt;
     for (let a = j; a < j + 3; a++) positions[a] += velocity[a] * dt;
     if (life[i] <= 0) positions[j + 1] = -500;
+    else {
+      const offset = count++ * 6,
+        fade = Math.min(1, life[i] * 15);
+      for (let k = 0; k < 3; k++) {
+        tailPos[offset + k] = positions[j + k];
+        tailPos[offset + 3 + k] =
+          positions[j + k] - velocity[j + k] * C.fx.trail * fade;
+        tailRGB[offset + k] = colors[j + k] * fade;
+        tailRGB[offset + 3 + k] = 0;
+      }
+    }
+  }
+  tails.setDrawRange(0, count * 2);
+  streaks.visible = count > 0;
+  if (count) {
+    tails.attributes.position.needsUpdate =
+      tails.attributes.color.needsUpdate = true;
   }
   debris.visible = active;
   if (active) posAttr.needsUpdate = true;
@@ -326,4 +391,38 @@ export function motion(dt: number) {
     mesh.scale.set(slashDir * s, 1, s);
     if (slashLife <= 0) slashGroup.visible = false;
   }
+}
+
+let harbour: GainNode | undefined,
+  lastGain = -1;
+export function ambience(ctx: AudioContext, on: boolean, busy: boolean) {
+  if (!ctx) return;
+  if (!harbour && on) {
+    const bus = (harbour = ctx.createGain());
+    bus.gain.value = 0;
+    bus.connect(ctx.destination);
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 8, ctx.sampleRate),
+      v = buf.getChannelData(0);
+    let low = 0;
+    for (let i = 0; i < v.length; i++) {
+      const t = i / ctx.sampleRate,
+        wind = Math.random() * 2 - 1;
+      low = 0.96 * low + 0.04 * wind;
+      v[i] =
+        low * (0.88 + 0.52 * Math.sin(t * Math.PI * 0.5)) +
+        0.014 * wind +
+        0.033 * Math.sin(2 * Math.PI * 59 * t) +
+        0.019 * Math.sin(2 * Math.PI * 118 * t) * Math.cos(Math.PI * t);
+    }
+    const loop = ctx.createBufferSource();
+    loop.buffer = buf;
+    loop.loop = true;
+    loop.connect(bus);
+    loop.start();
+  }
+  if (!harbour) return;
+  const target = on ? C.audio.ambient * (busy ? C.audio.duck : 1) : 0;
+  if (target === lastGain) return;
+  lastGain = target;
+  harbour.gain.setTargetAtTime(target, ctx.currentTime, busy ? 0.07 : 0.34);
 }

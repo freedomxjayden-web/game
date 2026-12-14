@@ -7,7 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no,viewport-fit=cover"
     />
     <link rel="icon" href="data:," />
-    <title>潮汐速遞 · TIDE RELAY</title>
+    <title>潮汐速遞 2.0 · TIDE RELAY</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
@@ -30,7 +30,7 @@
         </div>
       </header>
       <main>
-        <small><i></i> 第三人稱射擊　 /　 單人對戰</small>
+        <small><i></i> 第三人稱射擊　 /　 單人對戰　 ·　 2.0</small>
         <h1>潮汐速遞</h1>
         <div class="sub">TIDE <em>RELAY</em><span>///</span></div>
         <p>組隊搶奪電芯，或獨闖外港，成為最後倖存者。</p>
@@ -45,6 +45,15 @@
       </footer>
     </section>
     <section hidden id="prep">
+      <aside id="inspect">
+        <div id="angles">
+          <button data-view="full">全身</button
+          ><button data-view="head">人像</button
+          ><button data-view="item">裝備</button>
+        </div>
+        <div id="spinHint">↔　拖曳旋轉</div>
+        <div id="stats"></div>
+      </aside>
       <div class="kit">
         <small><i></i><span id="mapTitle">雨後渡口　 /　 3 VS 3</span></small>
         <h2>戰前配裝</h2>
@@ -52,16 +61,13 @@
           <div id="sizes" class="choices" role="group" aria-label="參戰人數">
             參戰人數
           </div>
-          <div class="klabel">主武器</div>
-          <div id="classes" class="choices">
-            <button id="smg">衝鋒槍</button
-            ><button id="auto">自動突擊步槍</button
-            ><button id="scatter">散彈槍</button>
-          </div>
         </div>
-        <div class="klabel">01　近戰裝備</div>
+        <div class="klabel">01　主槍</div>
+        <div class="choices" id="classes"></div>
+        <div class="klabel">02　副槍　　　　／　　　　03　近戰裝備</div>
         <div class="choices">
-          <button id="fists">
+          <button id="shade"></button><button id="onyx"></button
+          ><button id="fists">
             <svg viewBox="0 0 90 56">
               <path
                 d="M22 29V13q3-8 10-3l3 11V7q5-6 10 0l1 13 2-12q6-4 9 2v13l3-10q6-3 9 4l-1 14-8 11v9H32v-9L19 30q-3-8 5-9l16 3q6 3 0 9l-8-1m1 10h26"
@@ -76,9 +82,10 @@
             ><span>武士刀<em>較長攻擊距離</em></span>
           </button>
         </div>
-        <div class="klabel">02　開局手持</div>
+        <div class="klabel">開局手持</div>
         <div class="choices">
-          <button id="primary">主槍</button><button id="secondary">拳頭</button>
+          <button id="primary">主槍</button><button id="sideStart">副槍</button
+          ><button id="secondary">拳頭</button>
         </div>
         <p id="tip"></p>
         <div class="actions">
@@ -102,6 +109,7 @@
       <div id="reloadBar" hidden><i></i></div>
       <div id="marker">◆</div>
       <div id="hp"></div>
+      <div id="equipped"></div>
       <div id="ammo"></div>
       <div id="event" hidden></div>
       <div id="status"></div>
@@ -109,13 +117,8 @@
       <div id="shortcuts"></div>
       <div id="wheel" hidden>
         <div class="dial">
-          <div class="slot ranged">
-            <svg viewBox="0 0 90 56">
-              <path
-                d="M4 21h18l4-5h22l3 4h21v4h13v5H59l-4 4H42l3 10H34l-4-11h-6l-5 11h-9l5-14H4zM32 16v-5h13v5"
-              /></svg
-            ><span id="wheelGun">主槍</span>
-          </div>
+          <div class="slot ranged"></div>
+          <div class="slot pistol"></div>
           <div class="slot close">
             <div id="wheelIcons"></div>
             <span id="wheelMelee"></span>
@@ -130,10 +133,17 @@
         </div>
       </div>
       <div id="touch">
+        <div id="belt" aria-label="裝備欄">
+          <div data-id="primary">主槍</div>
+          <div data-id="sidearm">副槍</div>
+          <div data-id="melee">近戰</div>
+        </div>
         <div id="pad"><div id="stick"></div></div>
         <div id="scope" class="actionKey">瞄準</div>
         <div id="cover" class="actionKey">掩體</div>
         <div id="dodge" class="actionKey">閃避</div>
+        <div id="shoulder" class="actionKey">換肩</div>
+        <div id="quickHit" class="actionKey">近戰</div>
         <div id="jump" class="actionKey">跳躍</div>
         <div id="swap" class="actionKey">切換</div>
         <div id="fire">射擊</div>

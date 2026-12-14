@@ -1,3 +1,18 @@
+import { surface, eject, stepAir, tire } from "./atmosphere";
+import { wet } from "./surfaces";
+import { ambience } from "./feedback";
+import {
+  catalog,
+  specs,
+  legacy,
+  kit,
+  restored,
+  icon,
+  list,
+  fresh,
+  type WeaponId,
+  type WeaponSlot,
+} from "./arsenal";
 import { COMBAT_TUNING as C } from "./combat";
 import { person } from "./people";
 import { motion, resetMotion, sound, contact, slashArc } from "./feedback";
@@ -19,8 +34,8 @@ import {
 import { createPort, X, Z } from "./royale";
 const B = C.royale;
 let fieldSize = B.sizes[0];
-const variants = B.classes.map((spec) => ({ ...C.gun, ...spec }));
-let gun = C.gun,
+
+let gun = catalog.auto,
   royale = false,
   port: ReturnType<typeof createPort>,
   boundX = 8.55,
@@ -29,7 +44,11 @@ let gun = C.gun,
 let driving: T.Group | null = null,
   velocity = 0,
   zoneTick = 0,
-  startingClass = 1;
+  startingClass: WeaponId = "auto",
+  sideId: WeaponId = "shade",
+  sideStart = false,
+  sidePreview = false,
+  spin = 0;
 const { fx: effects, movement: M, camera: K, ai: A, difficulty: D } = C;
 const $ = (id: string) => document.getElementById(id)!;
 const mobile =
@@ -40,6 +59,8 @@ const opts = {
   sound: true,
   reduced: matchMedia("(prefers-reduced-motion: reduce)").matches,
   low: mobile,
+  level: (saved.low ?? mobile) ? 0 : 2,
+  difficulty: 1,
   left: false,
   size: 78,
   sens: 1,
@@ -83,6 +104,7 @@ function dodge() {
     s = Math.sin(yaw);
   releaseCover();
   dashVector.set(x * c - z * s, z * c + x * s).normalize();
+  me.volley = 0;
   dashCd = M.cooldown;
   dashTime = M.dashTime;
   scope = false;
@@ -180,7 +202,24 @@ function makeActor(i: number) {
   return {
     i,
     team,
-    kind: -1,
+    kit: kit("auto", "shade", "fists"),
+    active: "primary" as "primary" | "sidearm",
+    volley: 0,
+    get kind() {
+      return this.kit[this.active].id;
+    },
+    get cd() {
+      return this.kit[this.active].cd;
+    },
+    set cd(v: number) {
+      this.kit[this.active].cd = v;
+    },
+    get load() {
+      return this.kit[this.active].load;
+    },
+    set load(v: number) {
+      this.kit[this.active].load = v;
+    },
     model,
     p: model.position,
     ray,
@@ -192,8 +231,11 @@ function makeActor(i: number) {
     hp: 100,
     dead: 0,
     fade: 0,
-    cd: 0,
+
     target: -1,
+    lodTime: 0,
+    distWalked: 0,
+    wasFar: false,
     reaction: 0,
     burstLeft: 0,
     cover: new V(),
@@ -202,7 +244,7 @@ function makeActor(i: number) {
     path: new V(),
     think: 0,
     focus: 0,
-    load: gun.magazine,
+
     reload: 0,
     touchingCar: false,
     impactDelay: 0,
@@ -213,25 +255,24 @@ function makeActor(i: number) {
 type Actor = ReturnType<typeof makeActor>;
 const pool = Array.from({ length: 6 }, (_, i) => makeActor(i));
 let actors = pool.slice();
-function setClass(a: Actor, kind: number) {
-  a.kind = kind;
-  if (a === me) {
-    gun = kind < 0 ? C.gun : variants[kind];
-    names.gun = kind < 0 ? "主槍" : B.classes[kind].name;
-  }
-  a.load = profile(a).magazine;
-  a.reload = 0;
-  a.model.userData.variant(kind);
-}
 function profile(a: Actor) {
-  return a.kind < 0 ? C.gun : variants[a.kind];
+  return !royale && a.kind === "auto" ? legacy : catalog[a.kind];
 }
-
+function activate(a: Actor, slot: "primary" | "sidearm") {
+  a.active = slot;
+  a.reload = a.volley = 0;
+  if (a === me) {
+    gun = profile(a);
+    names.gun = gun.name;
+  }
+  a.model.userData.variant(a.kind);
+}
 const me = actors[0],
   cell = new V();
 let owner: Actor | null = null;
 type Gear = "gun" | "fists" | "sword";
-let secondary: Gear = localStorage.tideClose === "sword" ? "sword" : "fists";
+let secondary: "sword" | "fists" =
+  localStorage.tideClose === "sword" ? "sword" : "fists";
 let beginClose = localStorage.tideStart === "close",
   weapon: Gear = "gun",
   preview: Gear = "gun";
@@ -257,25 +298,60 @@ let recovery = 0,
 const swingHits = new Set<Actor>();
 const names = { gun: "主槍", fists: "拳頭", sword: "武士刀" };
 let wheelOpen = false,
-  selected: Gear = "gun",
+  selected: WeaponSlot = "primary",
   timeScale = 1,
   simClock = 0;
-for (const id of ["sword", "fists"]) {
-  const icon = $(id).querySelector("svg")!.cloneNode(true);
-  $("wheelIcons").append(icon);
+const slots: WeaponSlot[] = ["primary", "sidearm", "melee"];
+function slotNow(): WeaponSlot {
+  return weapon === "gun" ? me.active : "melee";
 }
 function renderWheel() {
-  const primary = selected === "gun";
-  $("wheel").classList.toggle("primarySelected", primary);
-  $("wheelSelection").textContent = names[selected];
-  $("wheelDetail").textContent = primary
-    ? me.load + " / " + gun.magazine
-    : selected === "sword"
-      ? "範圍近戰"
-      : "快速近戰";
-  $("wheelGun").textContent = names.gun;
+  const p = me.kit.primary,
+    b = me.kit.sidearm;
+  const dial = $("wheel").querySelector<HTMLElement>(".dial")!;
+  for (const [sel, w] of [
+    [".ranged", p],
+    [".pistol", b],
+  ] as const)
+    dial.querySelector(sel)!.innerHTML =
+      icon(w.id) + "<span>" + catalog[w.id].name + " · " + w.load + "</span>";
+  $("wheel").dataset.slot = selected;
+  $("wheelSelection").textContent =
+    selected === "melee" ? names[secondary] : catalog[me.kit[selected].id].name;
+  $("wheelDetail").textContent =
+    selected === "melee"
+      ? "近戰"
+      : me.kit[selected].load +
+        " / " +
+        (!royale && me.kit[selected].id === "auto"
+          ? legacy
+          : catalog[me.kit[selected].id]
+        ).magazine;
   $("wheelMelee").textContent = names[secondary];
-  $("wheel").classList.toggle("withSword", secondary === "sword");
+  $("wheelIcons").innerHTML = $(secondary).querySelector("svg")!.outerHTML;
+  if (mobile)
+    dial.querySelector(".wheelHint")!.textContent = "滑動選擇　放手確認";
+}
+let wheelPointer = -1,
+  wx = 0,
+  wy = 0,
+  holdTimer = 0;
+function pointWheel(x: number, y: number) {
+  if (Math.hypot(x, y) < 18) return;
+  const next =
+    slots[
+      (Math.round(((Math.atan2(y, x) + Math.PI / 2) * 3) / (2 * Math.PI)) + 3) %
+        3
+    ];
+  if (next !== selected) {
+    selected = next;
+    renderWheel();
+    beep(660, 0.04);
+  }
+}
+function choose(slot: WeaponSlot) {
+  if (slot === "melee") equip(secondary, true);
+  else equip("gun", true, slot);
 }
 function openWheel() {
   if (
@@ -288,8 +364,10 @@ function openWheel() {
     recovery
   )
     return;
+  me.volley = 0;
   wheelOpen = true;
-  selected = weapon;
+  selected = slotNow();
+  wx = wy = 0;
   shoot = scope = drag = false;
   buffer = jumpBuffer = 0;
   keys.delete("KeyA");
@@ -303,7 +381,7 @@ function closeWheel(commit = false) {
   wheelOpen = false;
   $("wheel").hidden = true;
   $("hud").classList.remove("selecting");
-  if (commit) equip(selected, true);
+  if (commit) choose(selected);
 }
 function advanceTime(seconds: number) {
   // Integrate the slowdown in real time, so the wheel stays responsive at low FPS.
@@ -314,11 +392,25 @@ function advanceTime(seconds: number) {
   timeScale = target + (timeScale - target) * decay;
   return step;
 }
+let inspectMode = "full";
+const angles = document.querySelectorAll<HTMLButtonElement>("#angles button");
+for (const b of angles)
+  b.onclick = () => {
+    inspectMode = b.dataset.view!;
+    spin = 0;
+    selectGear();
+  };
 function selectGear() {
+  if (preview !== "gun" && inspectMode === "item") inspectMode = "full";
+  for (const b of angles) {
+    b.disabled = preview !== "gun" && b.dataset.view === "item";
+    b.setAttribute("aria-pressed", String(b.dataset.view === inspectMode));
+  }
   for (const [id, chosen] of [
     ["sword", secondary === "sword"],
     ["fists", secondary === "fists"],
-    ["primary", !beginClose],
+    ["primary", !beginClose && !sideStart],
+    ["sideStart", sideStart],
     ["secondary", beginClose],
   ] as const)
     $(id).setAttribute("aria-pressed", String(chosen));
@@ -329,9 +421,35 @@ function selectGear() {
   $("mapTitle").textContent = royale
     ? "外港工業區　 /　" + fieldSize + " 人大逃殺"
     : "雨後渡口　 /　3 VS 3";
-  $("primary").textContent = royale ? B.classes[startingClass].name : "主槍";
-  for (const [i, b] of Array.from($("classes").children).entries())
-    b.setAttribute("aria-pressed", String(i === startingClass));
+  $("primary").textContent = catalog[startingClass].name;
+  $("sideStart").textContent = catalog[sideId].name;
+  for (const w of specs)
+    $(w.id).setAttribute(
+      "aria-pressed",
+      String(w.id === startingClass || w.id === sideId),
+    );
+  const id = sidePreview ? sideId : startingClass;
+  const w = !royale && id === "auto" ? legacy : catalog[id];
+  $("stats").innerHTML =
+    preview !== "gun"
+      ? "<b>" + names[preview] + "</b>"
+      : "<b>" +
+        w.name +
+        "</b>" +
+        [
+          ["威力", w.damage / 80],
+          ["速度", 0.095 / w.interval],
+          ["機動", w.move / 1.1],
+        ]
+          .map(
+            ([label, x]) =>
+              "<label>" +
+              label +
+              '<meter min="0" max="1" value="' +
+              x +
+              '"></meter></label>',
+          )
+          .join("");
   $("tip").textContent = royale
     ? "單人對 " + (fieldSize - 1) + " 名 AI · 淘汰不重生 · 進入藍圈，活到最後"
     : mobile
@@ -352,29 +470,54 @@ function lobby(battle: boolean) {
   fieldSize =
     B.sizes.find((n) => n === Number(localStorage.portSize)) ?? B.sizes[0];
   royale = battle;
-  secondary =
-    (battle ? localStorage.portClose : localStorage.tideClose) === "sword"
-      ? "sword"
-      : "fists";
-  beginClose =
-    (battle ? localStorage.portStart : localStorage.tideStart) === "close";
-  startingClass = [0, 1, 2].includes(Number(localStorage.portClass))
-    ? Number(localStorage.portClass)
-    : 1;
+  const stored = restored(battle);
+  secondary = stored.melee;
+  startingClass = stored.primary.id;
+  sideId = stored.sidearm.id;
+  const first = localStorage[battle ? "portStart" : "tideStart"];
+  beginClose = first === "close";
+  sideStart = first === "sidearm";
   prepare();
 }
-for (const [i, b] of Array.from($("classes").children).entries())
-  b.addEventListener("click", () => {
-    startingClass = i;
-    beginClose = false;
+for (const w of specs) {
+  const b = w.slot === "primary" ? document.createElement("button") : $(w.id);
+  b.id = w.id;
+  b.innerHTML = icon(w.id) + "<span>" + w.name + "</span>";
+  if (w.slot === "primary") $("classes").append(b);
+  b.onclick = () => {
+    sidePreview = w.slot === "sidearm";
+    if (sidePreview) sideId = w.id;
+    else startingClass = w.id;
     preview = "gun";
+    beginClose = sideStart = false;
     selectGear();
-  });
+  };
+}
+$("sideStart").onclick = () => {
+  sideStart = sidePreview = true;
+  beginClose = false;
+  preview = "gun";
+  selectGear();
+};
+$("inspect").onpointerdown = (e) => {
+  if ((e.target as Element).closest("button")) return;
+  const el = $("inspect");
+  el.setPointerCapture(e.pointerId);
+  let prev = e.clientX;
+  el.onpointermove = (m) => {
+    spin += (m.clientX - prev) * 0.016;
+    prev = m.clientX;
+  };
+  el.onlostpointercapture = () => (el.onpointermove = null);
+};
 function prepare() {
   resetPortView();
   actors.forEach((a) => (a.model.visible = a.ray.visible = false));
   resetMotion();
+  inspectMode = "full";
   show("prep");
+  spin = 0;
+  sidePreview = sideStart;
   preview = beginClose ? secondary : "gun";
   selectGear();
 }
@@ -384,57 +527,70 @@ for (const key of ["fists", "sword"] as const)
     selectGear();
   };
 $("primary").onclick = () => {
-  beginClose = false;
+  sidePreview = sideStart = beginClose = false;
   preview = "gun";
   selectGear();
 };
 $("secondary").onclick = () => {
+  sideStart = false;
   beginClose = true;
   preview = secondary;
   selectGear();
 };
 $("ready").onclick = () => {
-  if (royale) {
-    localStorage.portSize = String(fieldSize);
-    localStorage.portClass = String(startingClass);
-    localStorage.portClose = secondary;
-    localStorage.portStart = beginClose ? "close" : "gun";
-  } else {
-    localStorage.tideClose = secondary;
-    localStorage.tideStart = beginClose ? "close" : "gun";
-  }
+  const key = royale ? "port" : "tide";
+  if (royale) localStorage.portSize = String(fieldSize);
+  localStorage[key + "Main"] = startingClass;
+  localStorage[key + "Side"] = sideId;
+  localStorage[key + "Close"] = secondary;
+  localStorage[key + "Start"] = beginClose
+    ? "close"
+    : sideStart
+      ? "sidearm"
+      : "gun";
   start();
 };
 $("cancel").onclick = () => show("home");
-function equip(next: Gear, manual = false) {
+function equip(next: Gear, manual = false, slot = me.active) {
   if (manual) {
     if (
+      driving ||
       me.dead ||
       recovery ||
       dashTime ||
       switchTime ||
       swingTime ||
-      weapon === next
+      (weapon === next && (next !== "gun" || slot === me.active))
     )
       return;
-    switchTime = C[next].swap;
+    swapLength = switchTime =
+      next === "gun" ? catalog[me.kit[slot].id].swap : C[next].swap;
     if (opts.sound) sound(audio, "swap");
   }
+  if (next === "gun") activate(me, slot);
   weapon = next;
+  for (const b of document.querySelectorAll<HTMLElement>("#belt div"))
+    b.classList.toggle("active", slotNow() === b.dataset.id);
   shoot = scope = false;
   firePointer = -1;
   buffer = swingTime = 0;
   quick = false;
+  me.volley = 0;
   me.reload = 0;
   me.focus = 0;
   me.model.userData.pose(weapon);
-  $("swap").textContent = next === "gun" ? names[secondary] : "主槍";
+  $("swap").textContent =
+    next === "gun"
+      ? names[secondary]
+      : me.active === "primary"
+        ? "主槍"
+        : "副槍";
   $("fire").textContent =
     next === "gun" ? "射擊" : next === "sword" ? "揮刀" : "出拳";
   $("scope").hidden = next !== "gun";
   $("shortcuts").textContent = mobile
-    ? "搖桿移動 · 拖曳轉向 · 掩體進出 · 按住攻擊 · 點瞄準 · 彈量裝填 · 武器切換 · 跳躍／閃避 · Ⅱ 暫停"
-    : "WASD 移動 · Shift 衝刺 · 滑鼠轉向 · 右鍵瞄準 · 左鍵攻擊 · 空白跳躍 · E 閃避 · Q 掩體 · 按住 Tab ＋ A／D 換裝 · F 近戰 · R 裝填 · Esc 暫停";
+    ? "左移動 · 右轉向 · 點彈量裝填 · 長按切換開輪盤 · Ⅱ 暫停"
+    : "WASD 移動 · Shift 衝刺 · 滑鼠轉向 · 右鍵瞄準 · 左鍵攻擊 · 空白跳躍 · E 閃避 · Q 掩體 · V 換肩 · 按住 Tab ＋ A／D 換裝 · F 近戰 · R 裝填 · Esc 暫停";
 }
 function swap() {
   if (!me.dead) equip(weapon === "gun" ? secondary : "gun", true);
@@ -446,6 +602,7 @@ function strike(instant = false) {
   const sword = secondary === "sword";
   quick = instant && weapon === "gun";
   arm = -arm;
+  me.volley = 0;
   me.reload = 0;
   me.focus = 0;
   scope = false;
@@ -558,8 +715,17 @@ function spawn(a: Actor) {
   a.life = 0;
   a.ray.visible = false;
   a.ray.scale.set(effects.width, effects.width, 1);
+  a.model.userData.far(false);
+  a.lodTime = a.distWalked = 0;
+  a.wasFar = false;
   a.model.userData.resetGait();
   a.hp = 100;
+  for (const slot of ["primary", "sidearm"] as const) {
+    const w = a.kit[slot];
+    w.load = (!royale && w.id === "auto" ? legacy : catalog[w.id]).magazine;
+    w.cd = 0;
+  }
+  activate(a, a.active);
   a.load = profile(a).magazine;
   a.reload = 0;
   a.focus = 0;
@@ -600,14 +766,18 @@ function size() {
   renderer.setPixelRatio(
     opts.low
       ? Math.min(1, 1200 / innerWidth)
-      : Math.min(1.6, 2000 / innerWidth),
+      : opts.level === 1
+        ? Math.min(1.2, 1500 / innerWidth)
+        : Math.min(1.6, 2000 / innerWidth),
   );
   renderer.setSize(innerWidth, innerHeight);
 }
 function apply() {
+  opts.low = opts.level === 0;
+  Object.assign(D, C.levels[opts.difficulty] ?? C.levels[1]);
   localStorage.tide = JSON.stringify(opts);
   size();
-  quality(opts.low);
+  quality(opts.low, opts.level);
   $("touch").hidden = !mobile;
   document.body.classList.toggle("mobile", mobile);
   document.body.classList.toggle("left", opts.left);
@@ -620,6 +790,9 @@ function apply() {
 }
 apply();
 function clear() {
+  clearTimeout(holdTimer);
+  wheelPointer = -1;
+  me.volley = 0;
   engine(false);
   closeWheel();
   timeScale = 1;
@@ -642,6 +815,7 @@ function clear() {
 }
 function show(s: string) {
   state = s;
+  ambience(audio, s === "play" && opts.sound, false);
   clear();
   $("home").hidden = s !== "home";
   $("prep").hidden = s !== "prep";
@@ -705,7 +879,7 @@ function settings() {
   const fields = [
     ["assist", "輕度自動瞄準"],
     ["sound", "音效"],
-    ["low", "低畫質"],
+
     ["reduced", "減少動態及閃光"],
     ["left", "左手射擊"],
     ["sens", "觸控轉向", ".4", "2.5", ".1"],
@@ -715,28 +889,29 @@ function settings() {
   ];
   panel(
     "設定",
-    fields
-      .map(
-        ([k, n, min, max, step]) =>
-          "<label>" +
-          n +
-          '<input id="opt-' +
-          k +
-          '" ' +
-          (min
-            ? 'type="range" min="' +
-              min +
-              '" max="' +
-              max +
-              '" step="' +
-              step +
-              '" value="' +
-              opts[k] +
-              '"'
-            : 'type="checkbox" ' + (opts[k] ? "checked" : "")) +
-          "></label>",
-      )
-      .join(""),
+    '<label>畫質<select id="level"><option>低</option><option>中</option><option>高</option></select></label><label>AI 難度<select id="difficulty"><option>新手</option><option>普通</option><option>困難</option></select></label>' +
+      fields
+        .map(
+          ([k, n, min, max, step]) =>
+            "<label>" +
+            n +
+            '<input id="opt-' +
+            k +
+            '" ' +
+            (min
+              ? 'type="range" min="' +
+                min +
+                '" max="' +
+                max +
+                '" step="' +
+                step +
+                '" value="' +
+                opts[k] +
+                '"'
+              : 'type="checkbox" ' + (opts[k] ? "checked" : "")) +
+            "></label>",
+        )
+        .join(""),
     [
       [
         "完成",
@@ -747,6 +922,14 @@ function settings() {
       ],
     ],
   );
+  for (const key of ["level", "difficulty"]) {
+    const el = $(key) as HTMLSelectElement;
+    el.selectedIndex = opts[key];
+    el.onchange = () => {
+      opts[key] = el.selectedIndex;
+      apply();
+    };
+  }
   fields.forEach(([k]) => {
     const el = $("opt-" + k) as HTMLInputElement;
     el.oninput = () => {
@@ -763,7 +946,21 @@ function start() {
   actors.forEach((a) => {
     a.team = royale ? a.i : +(a.i >= 3);
     a.hpBar?.classList.toggle("ally", a.team === 0);
-    setClass(a, royale ? (a === me ? startingClass : a.i % 3) : -1);
+    a.kit =
+      a === me
+        ? kit(startingClass, sideId, secondary)
+        : kit(
+            royale
+              ? list("primary")[a.i % 6].id
+              : a.i === 3
+                ? "auto"
+                : a.i === 1 || a.i === 4
+                  ? "smg"
+                  : "trident",
+            a.i % 2 ? "shade" : "onyx",
+            "fists",
+          );
+    a.active = a === me && sideStart ? "sidearm" : "primary";
     spawn(a);
     a.life = 0;
     a.ray.visible = false;
@@ -804,7 +1001,7 @@ $("guide").onclick = () => {
   show("guide");
   panel(
     "遊玩指南",
-    "<p>大逃殺　可選 16、24 或 40 人（包括你和 AI），撞擊傷害隨車速增加。留在藍圈內，最後一人勝出。靠近車輛或補給箱按 G 或點互動掣，WASD 或搖桿駕駛。綠箱補血，彩箱更換主槍。</p><p>◆　走近金色電芯自動拾取，帶回藍色基地得分。4 分鐘內先得 5 分或完場領先即勝。</p><p>◇　射中場中央上方的菱形開關，2 秒後光橋會換邊。橋下可沿兩旁斜坡離開。</p><p>電腦　WASD 移動，Shift 衝刺，E 方向閃避，滑鼠轉向，右鍵瞄準，左鍵攻擊，空白鍵跳躍，Q 前往或離開掩體，按住 Tab 減速並以 A／D 選武器，放開確認，1／2 直接切換，F 快速近戰，R 裝填，Esc 暫停。未鎖定游標時可按住右鍵拖曳。</p><p>手機　左側搖桿推盡衝刺，點閃避沿移動方向突進，右側拖曳轉向，點一下瞄準可開關越肩視角，按住射擊可拖曳，輕觸彈量裝填。點武器名稱切換近戰。點掩體快速靠近貨櫃，沿邊移動，再點離開。</p><p class=credits>面部改編自 Lee Perry-Smith 的 Infinite 3D Head Scan（triplegangers.com，<a href='https://creativecommons.org/licenses/by/3.0/' target='_blank' rel='noreferrer'>CC BY 3.0</a>），骨架動作源自 Mixamo。</p>",
+    "<p>大逃殺　可選 16、24 或 40 人（包括你和 AI），撞擊傷害隨車速增加。留在藍圈內，最後一人勝出。靠近車輛或補給箱按 G 或點互動掣，WASD 或搖桿駕駛。綠箱補血，彩箱更換相應槍械。</p><p>◆　走近金色電芯自動拾取，帶回藍色基地得分。4 分鐘內先得 5 分或完場領先即勝。</p><p>◇　射中場中央上方的菱形開關，2 秒後光橋會換邊。橋下可沿兩旁斜坡離開。</p><p>電腦　WASD 移動，Shift 衝刺，E 方向閃避，滑鼠轉向，右鍵瞄準，左鍵攻擊，空白鍵跳躍，Q 前往或離開掩體，按住 Tab 減速並以 A／D 選武器，放開確認，1／2／3 主槍、副槍、近戰，V 換肩，F 快速近戰，R 裝填，Esc 暫停。未鎖定游標時可按住右鍵拖曳。</p><p>手機　左側搖桿推盡衝刺，點閃避沿移動方向突進，右側拖曳轉向，點一下瞄準可開關越肩視角，按住射擊可拖曳，輕觸彈量裝填。點武器名稱切換近戰，長按滑動選擇三欄裝備。點掩體快速靠近貨櫃，沿邊移動，再點離開。</p><p class=credits>面部改編自 Lee Perry-Smith 的 Infinite 3D Head Scan（triplegangers.com，<a href='https://creativecommons.org/licenses/by/3.0/' target='_blank' rel='noreferrer'>CC BY 3.0</a>），骨架動作源自 Mixamo。</p>",
     [
       ["戰前配裝", prepare],
       ["返回主頁", () => show("home")],
@@ -838,8 +1035,8 @@ onkeydown = (e) => {
     e.preventDefault();
     if (e.code === "Escape") closeWheel();
     if (!e.repeat && (e.code === "KeyA" || e.code === "KeyD")) {
-      // Two slots, so cycling either direction reaches the other slot.
-      selected = selected === "gun" ? secondary : "gun";
+      selected =
+        slots[(slots.indexOf(selected) + (e.code === "KeyD" ? 1 : 2)) % 3];
       renderWheel();
       beep(660, 0.04);
     }
@@ -854,6 +1051,7 @@ onkeydown = (e) => {
       return;
     }
     if (driving) return;
+    if (e.code === "KeyV") switchShoulder();
     if (e.code === "KeyE") dodge();
     if (e.code === "KeyR") refill();
     if (e.code === "Space") {
@@ -863,8 +1061,9 @@ onkeydown = (e) => {
     }
     if (e.code === "KeyQ") toggleCover();
     if (e.code === "KeyF") strike(true);
-    if (e.code === "Digit1") equip("gun", true);
-    if (e.code === "Digit2") equip(secondary, true);
+    if (e.code === "Digit1") choose("primary");
+    if (e.code === "Digit2") choose("sidearm");
+    if (e.code === "Digit3") choose("melee");
   }
 };
 onkeyup = (e) => {
@@ -899,8 +1098,21 @@ onpointerdown = (e) => {
   )
     return;
   if (e.pointerType !== "mouse") e.preventDefault();
+  const belt = (e.target as HTMLElement).closest<HTMLElement>("#belt div");
+  if (belt && !driving) {
+    choose(belt.dataset.id as WeaponSlot);
+    return;
+  }
   if (e.target === $("interact")) {
     interact();
+    return;
+  }
+  if (e.target === $("shoulder")) {
+    switchShoulder();
+    return;
+  }
+  if (e.target === $("quickHit")) {
+    if (!driving) strike(true);
     return;
   }
   if (e.target === $("cover")) {
@@ -923,9 +1135,15 @@ onpointerdown = (e) => {
     return;
   }
   if (e.target === $("swap")) {
+    if (wheelPointer !== -1) return;
     $("swap").classList.add("active");
     setTimeout(() => $("swap").classList.remove("active"), 130);
-    swap();
+    wheelPointer = e.pointerId;
+    oxAim = e.clientX;
+    oyAim = e.clientY;
+    holdTimer = window.setTimeout(() => {
+      if (state === "play" && wheelPointer === e.pointerId) openWheel();
+    }, C.wheel.holdMs);
     return;
   }
   if (e.target === $("ammo")) {
@@ -993,6 +1211,13 @@ function stick(e: PointerEvent) {
   $("stick").style.transform = "translate(" + fx * 38 + "px," + fz * 38 + "px)";
 }
 onpointermove = (e) => {
+  if (wheelOpen) {
+    if (e.pointerId === wheelPointer)
+      pointWheel(e.clientX - oxAim, e.clientY - oyAim);
+    else if (e.pointerType === "mouse")
+      pointWheel((wx += e.movementX), (wy += e.movementY));
+    return;
+  }
   if (wheelOpen || state !== "play" || me.dead) return;
   if (e.pointerId === joy) return stick(e);
   if (driving) return;
@@ -1011,6 +1236,13 @@ onpointermove = (e) => {
   );
 };
 onpointerup = onpointercancel = (e) => {
+  if (e.pointerId === wheelPointer) {
+    clearTimeout(holdTimer);
+    wheelPointer = -1;
+    if (wheelOpen) closeWheel(e.type === "pointerup");
+    else if (e.type === "pointerup" && state === "play") swap();
+    return;
+  }
   if (e.type === "pointercancel" && e.pointerType === "mouse")
     shoot = scope = false;
   if (e.pointerId === joy) {
@@ -1250,7 +1482,7 @@ const probe = new T.Ray(),
 function reach(p: T.Vector3, v: T.Vector3, obstacles = blocks) {
   const ray = probe.set(p, v),
     q = probePoint;
-  let length = 48;
+  let length = 90;
   for (const b of obstacles)
     if (ray.intersectBox(b, q)) length = Math.min(length, p.distanceTo(q));
   return length;
@@ -1321,9 +1553,20 @@ function refill() {
     !me.reload &&
     !me.dead
   ) {
+    me.volley = 0;
     me.reload = gun.reload;
     scope = false;
     if (opts.sound) sound(audio, "reload", 0.85);
+  }
+}
+let shoulder = 1,
+  sideGoal = 1,
+  swapLength = 0.2;
+function switchShoulder() {
+  if (!driving && !me.dead) {
+    sideGoal *= -1;
+    $("shoulder").textContent = sideGoal < 0 ? "左肩" : "右肩";
+    tell(sideGoal < 0 ? "左肩視角" : "右肩視角");
   }
 }
 let pivotY = 0,
@@ -1378,8 +1621,9 @@ function follow(dt: number) {
     dt,
   );
   const extra = pullback + (opts.reduced ? 0 : recoilKick);
+  shoulder = T.MathUtils.damp(shoulder, sideGoal, K.shoulderRate, dt);
   const offset = new V(
-    K.shoulder - K.inset * zoom - extra * 0.34,
+    shoulder * (K.shoulder - K.inset * zoom - extra * 0.34),
     K.lift,
     K.distance - K.close * zoom + extra,
   ).applyQuaternion(cam.quaternion);
@@ -1406,7 +1650,8 @@ function follow(dt: number) {
   if (cameraArm < 0.72) cam.position.y += (0.72 - cameraArm) * 0.22;
   cam.position.y = Math.max(cam.position.y, me.p.y + 0.28);
   cam.updateMatrixWorld();
-  me.model.visible = cameraArm > 0.34 && !me.dead;
+  me.model.visible =
+    cameraArm > 0.42 && !me.dead && (abs(shoulder) > 0.28 || zoom < 0.55);
 }
 // Shared scratch values are local to a synchronous shot. Effects copy their endpoints.
 const shotRay = new T.Ray(),
@@ -1417,6 +1662,8 @@ const shotRay = new T.Ray(),
   shotFrom = new V(),
   shotNearest = new V(),
   shotDelta = new V();
+const flashSource = new V();
+const shotDirection = new V();
 const switchSphere = new T.Sphere(toggle.position, 0.77);
 function fire(a: Actor, v: T.Vector3, screen = false) {
   if (a.reload || a.dead || a.load <= 0) return;
@@ -1479,9 +1726,10 @@ function fire(a: Actor, v: T.Vector3, screen = false) {
     }
   }
   // A short fan of virtual hits shares the same cooldown and feedback.
-  if (a.kind === 2) {
+  if (a.kind === "scatter") {
     for (const b of actors) {
-      if (b === a || b === target || b.dead || protectedNow(b)) continue;
+      if (b.team === a.team || b === target || b.dead || protectedNow(b))
+        continue;
       const delta = center(b).sub(p),
         distance = delta.length();
       if (
@@ -1502,6 +1750,12 @@ function fire(a: Actor, v: T.Vector3, screen = false) {
     .addScaledVector(v, 0.56)
     .addScaledVector(right, 0.16)
     .add(new V(0, -0.07, 0));
+  if (
+    !opts.reduced &&
+    !opts.low &&
+    (a === me || p.distanceToSquared(me.p) < 81)
+  )
+    eject(a.model.userData.flashPosition(flashSource), right, a === me);
   // One unit cube per actor. Keep width in world units, even on reuse.
   const length = Math.min(effects.length, from.distanceTo(end));
   from.sub(end).setLength(length).add(end);
@@ -1536,10 +1790,16 @@ function fire(a: Actor, v: T.Vector3, screen = false) {
     recoilKick = Math.min(gun.maxKick, recoilKick + gun.kick * adsFactor);
     spread = Math.min(effects.maxSpread, spread + effects.bloom * adsFactor);
     if (!opts.reduced) shake = Math.min(1, shake + effects.shake * adsFactor);
-    if (opts.sound)
-      sound(audio, a.kind === 2 ? "wave" : a.kind === 0 ? "rapid" : "pulse");
-  } else if (opts.sound)
-    sound(audio, "distant", Math.max(0.05, 1 - p.distanceTo(me.p) / 21) * 0.48);
+    if (opts.sound) sound(audio, a.kind);
+  } else if (opts.sound) {
+    const dist = p.distanceTo(me.p);
+    if (dist < C.audio.range)
+      sound(
+        audio,
+        dist < 9 ? a.kind : "distant",
+        (1 - dist / C.audio.range) * 0.34,
+      );
+  }
   if (!opts.reduced) {
     if (target && end.distanceTo(cam.position) > effects.clearance)
       contact(
@@ -1552,7 +1812,11 @@ function fire(a: Actor, v: T.Vector3, screen = false) {
       d < gun.range &&
       end.distanceTo(cam.position) > effects.clearance
     )
-      contact(end, effects.sparks, 0xffce75);
+      contact(
+        end,
+        effects.sparks,
+        surface(end, blocks, walls.length, opts.low),
+      );
   }
   if (!target) {
     if (sw === d && !cool && !delay && !reset) {
@@ -1577,7 +1841,12 @@ function fire(a: Actor, v: T.Vector3, screen = false) {
   );
 }
 function damage(a: Actor, target: Actor, points: number, weak = false) {
-  if (target.dead || protectedNow(target)) return;
+  if (
+    target.dead ||
+    (a !== target && target.team === a.team) ||
+    protectedNow(target)
+  )
+    return;
   target.model.userData.hit();
   target.hp = Math.max(0, target.hp - points);
   const fatal = target.hp <= 0;
@@ -1706,7 +1975,9 @@ function seekCover(a: Actor, foe: Actor) {
         const distance = candidate.distanceTo(a.p);
         if (
           distance >= best ||
-          abs(candidate.x) > 8 ||
+          abs(candidate.x) > boundX ||
+          abs(candidate.z) > boundZ ||
+          parked(candidate.x, candidate.z) ||
           gap(candidate.x, candidate.z) ||
           blocked(candidate.x, candidate.z)
         )
@@ -1729,6 +2000,45 @@ function seekCover(a: Actor, foe: Actor) {
   if (a.coverTime) a.think = 0;
   a.coverCd = A.coverTime * 3;
 }
+function supplies(a: Actor) {
+  let choice: (typeof port.spares)[number] | undefined,
+    best = A.supplies;
+  for (const box of port.spares) {
+    if (
+      !box.g.visible ||
+      box.g.position.distanceTo(port.zone) > port.radius - 2
+    )
+      continue;
+    const d = box.g.position.distanceTo(a.p);
+    if (d >= best) continue;
+    if (
+      box.kind === "health"
+        ? a.hp > 65
+        : a.kit[catalog[box.kind].slot].id === box.kind || a.i % 3 !== 0
+    )
+      continue;
+    const dir = box.g.position.clone().sub(a.p);
+    dir.y = 0;
+    if (reach(eye(a), dir.normalize()) < d) continue;
+    choice = box;
+    best = d;
+  }
+  if (!choice) return false;
+  if (best > 1.45) {
+    a.path.copy(choice.g.position);
+    return true;
+  }
+  choice.g.visible = false;
+  if (choice.kind === "health") a.hp = Math.min(100, a.hp + 40);
+  else {
+    const slot = catalog[choice.kind].slot;
+    a.kit[slot] = fresh(choice.kind);
+    activate(a, slot);
+    a.cd = profile(a).swap;
+  }
+  return false;
+}
+const aiLine = new V();
 function ai(a: Actor, dt: number) {
   const p = a.p,
     e = eye(a);
@@ -1736,8 +2046,10 @@ function ai(a: Actor, dt: number) {
     best = Infinity;
   for (const b of actors) {
     if (b.team === a.team || b.dead || protectedNow(b)) continue;
-    const line = center(b).sub(e),
-      d = line.length();
+    const line = aiLine.copy(b.p).sub(e);
+    line.y += 1.08;
+    if (line.lengthSq() > A.range * A.range * (royale ? 1.83 : 1)) continue;
+    const d = line.length();
     if (d > Math.min(profile(a).range, A.range * (royale ? 1.35 : 1))) continue;
     if (
       !royale &&
@@ -1762,6 +2074,20 @@ function ai(a: Actor, dt: number) {
     a.focus = 0;
     a.think = 0;
   }
+  if (
+    a.active === "primary" &&
+    a.reload &&
+    foe &&
+    a.kit.sidearm.load &&
+    p.distanceTo(foe.p) < A.sideRange
+  ) {
+    activate(a, "sidearm");
+    a.cd = Math.max(a.cd, profile(a).swap);
+    a.reaction = A.reaction * 0.5;
+  } else if (a.active === "sidearm" && !foe && !a.focus) {
+    activate(a, "primary");
+    if (!a.load) a.reload = profile(a).reload;
+  }
   a.reaction = Math.max(0, a.reaction - dt);
   a.coverTime = Math.max(0, a.coverTime - dt);
   a.coverCd = Math.max(0, a.coverCd - dt);
@@ -1772,9 +2098,13 @@ function ai(a: Actor, dt: number) {
   if ((a.think -= dt) <= 0) {
     if (royale) {
       const d = p.distanceTo(port.zone);
-      if (a.coverTime) a.path.copy(a.cover);
-      else if (d > port.radius * 0.7 || (d > 8 && !foe))
+      if (d > port.radius * 0.7) {
+        a.coverTime = 0;
         a.path.copy(port.next(p));
+      } else if (a.coverTime) a.path.copy(a.cover);
+      else if (!foe && supplies(a)) {
+        /* Route to visible supply. */
+      } else if (d > 8 && !foe) a.path.copy(port.next(p));
       else if (foe && best > 6) a.path.copy(foe.p);
       else {
         const theta = a.i * 2.4 + remaining * 0.22,
@@ -1789,6 +2119,16 @@ function ai(a: Actor, dt: number) {
     a.think = A.think;
   }
   const v = a.path.clone().sub(p);
+  if (driving && abs(velocity) > 3) {
+    const dx = p.x - me.p.x,
+      dz = p.z - me.p.z,
+      s = Math.sin(yaw),
+      c = Math.cos(yaw),
+      side = dx * c + dz * s,
+      ahead = (dx * s - dz * c) * Math.sign(velocity);
+    if (ahead > 0 && ahead < A.avoid && abs(side) < 1.95)
+      v.set(c * Math.sign(side || 1), 0, s * Math.sign(side || 1));
+  }
   v.y = 0;
   if (v.length() > 0.1) {
     v.normalize().multiplyScalar(
@@ -1838,7 +2178,13 @@ function ai(a: Actor, dt: number) {
   aim.x += horizontal * Math.cos(heading);
   aim.z -= horizontal * Math.sin(heading);
   aim.y += (Math.random() * 2 - 1) * error * A.verticalError;
-  if (!a.burstLeft) a.burstLeft = A.burst;
+  if (!a.burstLeft)
+    a.burstLeft =
+      profile(a).mode === "burst"
+        ? 3
+        : profile(a).mode === "single"
+          ? 1
+          : A.burst;
   fire(a, aim.normalize());
   if (--a.burstLeft <= 0)
     a.cd = Math.max(a.cd, A.pause + Math.random() * A.pauseJitter);
@@ -1863,6 +2209,7 @@ const radar = ($("radar") as HTMLCanvasElement).getContext("2d")!;
 function resetPortView() {
   if (port) port.world.visible = false;
   outerPort(false);
+  bump = 0;
   driving = null;
   velocity = 0;
   $("hud").classList.remove("battle", "driving", "outside");
@@ -1890,7 +2237,7 @@ function initArena() {
   boundZ = royale ? Z : 17.3;
   walls = royale ? port.walls : dockWalls;
   rebuildBounds();
-  quality(opts.low);
+  quality(opts.low, opts.level);
 }
 function nearby() {
   const car = port.cars.find((c) => {
@@ -1947,7 +2294,7 @@ function interact() {
     $("hud").classList.add("driving");
     beep(190, 0.3);
   } else if (kit) {
-    if (kit.kind === 3) {
+    if (kit.kind === "health") {
       if (me.hp === 100) {
         tell("生命值已滿");
         return;
@@ -1955,13 +2302,22 @@ function interact() {
       me.hp = Math.min(100, me.hp + 40);
       announce("已恢復生命", 850);
     } else {
-      setClass(me, kit.kind);
-      equip("gun");
-      switchTime = gun.swap;
+      const slot = catalog[kit.kind].slot;
+      me.kit[slot] = fresh(kit.kind);
+      equip("gun", false, slot);
+      swapLength = switchTime = gun.swap;
       announce("取得 " + names.gun, 730);
     }
     kit.g.visible = false;
   }
+}
+let bump = 0;
+function collisionFX(p: T.Vector3) {
+  if (bump > 0) return;
+  bump = 0.23;
+  if (opts.sound) sound(audio, "crash");
+  if (!opts.reduced)
+    contact(shotEnd.copy(p).add(new V(0, 0.72, 0)), 14, 0xffb44b);
 }
 function vehicleContacts() {
   const speed = abs(velocity),
@@ -1992,6 +2348,7 @@ function vehicleContacts() {
     a.kvz = push * (-c * Math.sign(velocity) + s * lateral);
     const before = a.hp;
     damage(me, a, Math.round(speed * spec.damagePerSpeed));
+    collisionFX(a.p);
     tell(a.dead ? "撞擊淘汰" : "撞擊 −" + (before - a.hp));
   }
 }
@@ -2000,6 +2357,8 @@ function drive(dt: number, x: number, z: number) {
   engine(true);
   if (motor) motor.frequency.value = 54 + abs(velocity) * 4;
   const input = clamp(-z, -1, 1);
+  if (!opts.low && !opts.reduced)
+    tire(me.p, yaw, velocity, input * velocity <= 0, dt);
   velocity = T.MathUtils.damp(
     velocity,
     input * (input < 0 ? B.reverse : B.drive),
@@ -2034,7 +2393,17 @@ function drive(dt: number, x: number, z: number) {
   const px = me.p.x + Math.sin(yaw) * velocity * dt,
     pz = me.p.z - Math.cos(yaw) * velocity * dt;
   if (free(px, pz, yaw)) me.p.set(px, 0, pz);
-  else velocity = 0;
+  else {
+    if (abs(velocity) > 4)
+      collisionFX(
+        shotPoint.set(
+          px + Math.sin(yaw) * Math.sign(velocity) * 1.9,
+          0,
+          pz - Math.cos(yaw) * Math.sign(velocity) * 1.9,
+        ),
+      );
+    velocity = 0;
+  }
   vehicleContacts();
   driving.position.copy(me.p);
   driving.rotation.y = -yaw;
@@ -2046,6 +2415,9 @@ function drive(dt: number, x: number, z: number) {
   cam.position.copy(pivot).addScaledVector(offset, Math.max(0.2, cameraArm));
   cam.position.y += Math.max(0, 4 - cameraArm) * 0.68;
   cam.lookAt(me.p.x + Math.sin(yaw) * 3, 1.12, me.p.z - Math.cos(yaw) * 3);
+  bump = Math.max(0, bump - dt);
+  if (!opts.reduced)
+    cam.position.y += (0.075 * Math.sin(70 * bump) * bump) / 0.23;
   cam.fov = K.fov + Math.abs(velocity) * 0.35;
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
@@ -2088,7 +2460,7 @@ function drawRadar() {
   ctx.stroke();
   for (const kit of port.spares)
     if (kit.g.visible) {
-      ctx.fillStyle = kit.kind === 3 ? "#57ef89" : "#dcdfee";
+      ctx.fillStyle = kit.kind === "health" ? "#57ef89" : "#dcdfee";
       ctx.fillRect(kit.g.position.x - 1.3, kit.g.position.z - 1.3, 2.6, 2.6);
     }
   ctx.fillStyle = "#ffae44";
@@ -2158,9 +2530,9 @@ function portHud() {
     : car
       ? "上車"
       : kit
-        ? kit.kind === 3
+        ? kit.kind === "health"
           ? "補血"
-          : "取用 " + B.classes[kit.kind].name
+          : "取用 " + catalog[kit.kind].name
         : "";
   $("interact").hidden = !label;
   $("interact").textContent = (mobile ? "" : "G　") + label;
@@ -2177,6 +2549,7 @@ function update(dt: number, t: number) {
   if (hitstop > 0) {
     hitstop = Math.max(0, hitstop - dt);
     motion(dt);
+    stepAir(dt, t, me.p, !opts.low && !opts.reduced);
     follow(dt);
     return;
   }
@@ -2211,7 +2584,8 @@ function update(dt: number, t: number) {
   if (royale) stepZone(dt);
   let walked = 0;
   for (const a of actors) {
-    a.cd -= dt;
+    a.kit.primary.cd -= dt;
+    a.kit.sidearm.cd -= dt;
     a.focus -= dt;
     if (a.reload > 0 && (a.reload -= dt) <= 0) {
       a.reload = 0;
@@ -2235,6 +2609,10 @@ function update(dt: number, t: number) {
       a.kvz *= kd;
     }
     if (a.dead > 0) {
+      if (a.wasFar) {
+        a.model.userData.far(false);
+        a.wasFar = false;
+      }
       if (royale) {
         a.ray.visible = false;
         if (a.model.visible) {
@@ -2269,21 +2647,40 @@ function update(dt: number, t: number) {
       pz = a.p.z;
     if (a !== me) {
       ai(a, dt);
+      const dx = a.p.x - px,
+        dz = a.p.z - pz,
+        distanceSq = a.p.distanceToSquared(me.p);
+      const far = royale && distanceSq > C.lod.distance[opts.level] ** 2;
+      if (far || a.wasFar)
+        a.model.userData.far(far, t, Math.hypot(dx, dz) > 0.001);
+      a.wasFar = far;
+      if (far) {
+        a.lodTime = a.distWalked = 0;
+        continue;
+      }
+      a.lodTime += dt;
+      a.distWalked += Math.hypot(dx, dz);
+      if (royale && distanceSq > 144 && a.lodTime < C.lod.interval[opts.level])
+        continue;
       const back =
-        (a.p.x - px) * Math.sin(a.model.rotation.y) +
-          (a.p.z - pz) * Math.cos(a.model.rotation.y) <
+        dx * Math.sin(a.model.rotation.y) + dz * Math.cos(a.model.rotation.y) <
         0;
+      const ratio = a.lodTime / dt;
       a.model.userData.stride(
-        Math.hypot(a.p.x - px, a.p.z - pz),
-        dt,
+        a.distWalked,
+        a.lodTime,
         a.focus > 0 && !a.reload ? 1 : 0,
         0,
         false,
         back,
         (a.reload * C.gun.reload) / profile(a).reload,
-        a.p.x - px,
-        a.p.z - pz,
+        dx * ratio,
+        dz * ratio,
+        0,
+        0,
+        a.coverTime ? 0.75 : 0,
       );
+      a.lodTime = a.distWalked = 0;
       continue;
     }
     let x = fx + Number(keys.has("KeyD")) - Number(keys.has("KeyA")),
@@ -2426,6 +2823,8 @@ function update(dt: number, t: number) {
       height,
     );
     follow(dt);
+    me.model.userData.lean = attached ? shoulder * (1 - coverBlend) : 0;
+    me.model.userData.draw = switchTime / swapLength;
     me.model.userData.stride(
       walked,
       dt,
@@ -2445,13 +2844,18 @@ function update(dt: number, t: number) {
       weapon === "gun" &&
       !swingTime &&
       !recovery &&
-      (shoot || buffer > 0) &&
+      ((gun.mode === "auto" && shoot) || buffer > 0 || me.volley > 0) &&
       !dashTime &&
       !switchTime &&
       me.cd <= 0 &&
       !me.reload
     ) {
-      fire(me, cam.getWorldDirection(new V()), true);
+      if (gun.mode === "burst" && !me.volley) me.volley = Math.min(3, me.load);
+      fire(me, cam.getWorldDirection(shotDirection), true);
+      if (me.volley > 0) {
+        me.volley--;
+        if (!me.volley) me.cd = C.burstGap;
+      }
       buffer = 0;
     } else if (
       weapon === "gun" &&
@@ -2466,10 +2870,23 @@ function update(dt: number, t: number) {
     buffer = Math.max(0, buffer - dt);
   }
   motion(dt);
+  stepAir(dt, t, me.p, !opts.low && !opts.reduced);
   if (me.model.userData.step && opts.sound && !airborne && !me.dead)
-    sound(audio, "step", 0.5 + Math.min(1, walked / dt / 6) * 0.47);
+    sound(
+      audio,
+      wet(me.p.x, me.p.z)
+        ? "water"
+        : !royale && abs(me.p.z) > 3 && abs(me.p.z) < 6
+          ? "deck"
+          : "step",
+      0.5 + Math.min(1, walked / dt / 6) * 0.47,
+    );
   $("scope").classList.toggle("active", scope);
   $("fire").classList.toggle("active", shoot);
+  $("equipped").textContent =
+    weapon === "gun"
+      ? (me.active === "primary" ? "01　" : "02　") + names.gun
+      : "03　近戰";
   $("ammo").textContent =
     weapon !== "gun"
       ? names[weapon]
@@ -2626,10 +3043,13 @@ function update(dt: number, t: number) {
 
   // Reload progress bar under crosshair
   const rBar = $("reloadBar");
-  rBar.hidden = !(weapon === "gun" && me.reload > 0 && !me.dead);
+  rBar.hidden = !!me.dead || !(switchTime || (weapon === "gun" && me.reload));
   if (!rBar.hidden) {
     (rBar.firstElementChild as HTMLElement).style.width =
-      Math.round((1 - me.reload / gun.reload) * 100) + "%";
+      Math.round(
+        (1 - (switchTime ? switchTime / swapLength : me.reload / gun.reload)) *
+          100,
+      ) + "%";
   }
 
   // Directional damage indicator
@@ -2672,6 +3092,10 @@ function update(dt: number, t: number) {
     }
   }
 
+  $("hud").classList.toggle(
+    "critical",
+    me.hp <= effects.low && !me.dead && !opts.reduced,
+  );
   $("hp").style.setProperty("--shield", me.hp + "%");
   $("hud").style.boxShadow =
     hurt > 0 && !opts.reduced
@@ -2727,6 +3151,7 @@ function frame(now: number) {
   const elapsed = Math.min(0.25, (now - last) / 1000);
   last = now;
   if (state === "play") {
+    ambience(audio, opts.sound, me.focus > 0 || hurt > 0 || swingTime > 0);
     const scaled = advanceTime(elapsed);
     const n = Math.ceil(scaled / 0.033);
     for (let i = 0; i < n && state === "play"; i++) {
@@ -2741,7 +3166,9 @@ function frame(now: number) {
       (state === "settings" && previous === "home"),
     now / 1000,
     state === "prep" ? preview : "",
-    state === "prep" && royale ? startingClass : -1,
+    state === "prep" ? (sidePreview ? sideId : startingClass) : "auto",
+    state === "prep" ? spin : 0,
+    inspectMode,
   );
   requestAnimationFrame(frame);
 }

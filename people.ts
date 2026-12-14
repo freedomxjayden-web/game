@@ -1,3 +1,12 @@
+import {
+  satin,
+  complexion,
+  eyes,
+  insignia,
+  livery,
+  flareMap,
+} from "./finishes";
+import type { WeaponId } from "./arsenal";
 import { COMBAT_TUNING as C } from "./combat";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as T from "three";
@@ -157,67 +166,585 @@ function batch(parent: T.Group) {
   for (const [material, geos] of buckets)
     mesh(parent, mergeGeometries(geos), material);
 }
-function prop(parent: T.Object3D) {
-  const g = add(parent);
-  block(g, metal, 0, 0, 0.028, 0.066, 0.092, 0.332, 0.012);
-  block(g, black, 0, 0.047, 0.008, 0.059, 0.016, 0.364);
-  block(g, black, 0, -0.066, -0.065, 0.045, 0.118, 0.058).rotation.x = 0.25;
-  block(g, metal, 0, -0.081, 0.084, 0.047, 0.14, 0.071, 0.009).rotation.x =
-    -0.17;
-  block(g, black, 0, -0.145, 0.094, 0.051, 0.02, 0.074);
-  block(g, black, 0, 0, 0.286, 0.055, 0.069, 0.238, 0.014);
-  block(g, metal, 0, 0.013, 0.422, 0.028, 0.029, 0.117);
-  block(g, black, 0, 0.013, 0.482, 0.041, 0.042, 0.069, 0.009);
-  block(g, black, 0, -0.006, -0.222, 0.05, 0.068, 0.203, 0.016);
-  block(g, metal, 0, -0.022, -0.32, 0.052, 0.117, 0.042, 0.008);
-  block(g, edge, 0, 0.065, -0.005, 0.044, 0.019, 0.084);
-  block(g, black, 0, 0.087, -0.003, 0.046, 0.042, 0.062, 0.006);
-  block(g, lens, 0, 0.09, -0.036, 0.035, 0.027, 0.006);
-  for (let j = 0; j < 9; j++)
-    block(g, metal, 0, 0.034, 0.19 + j * 0.023, 0.061, 0.018, 0.014);
-  for (const s of [-1, 1]) {
-    block(g, edge, s * 0.033, 0.004, 0.032, 0.004, 0.021, 0.071);
-    for (let i = 0; i < 6; i++)
-      block(g, metal, s * 0.028, 0.003, 0.226 + i * 0.029, 0.005, 0.024, 0.015);
-  }
-  const flare = mesh(
-    g,
-    new T.OctahedronGeometry(0.053),
-    new T.MeshBasicMaterial({ color: 0xffdf9a }),
-    0,
-    0.015,
-    0.536,
+// Artwork profiles in local model coordinates. Share meshes across all actors.
+const shapes = [
+  [
+    [-0.2, 0.04],
+    [0.24, 0.04],
+    [0.31, 0.015],
+    [0.31, -0.021],
+    [0.16, -0.047],
+    [0.14, -0.165],
+    [0.09, -0.165],
+    [0.085, -0.04],
+    [-0.12, -0.04],
+    [-0.2, -0.069],
+  ],
+  [
+    [-0.32, 0.026],
+    [-0.17, 0.025],
+    [-0.13, 0.058],
+    [0.19, 0.058],
+    [0.24, 0.037],
+    [0.39, 0.037],
+    [0.39, -0.027],
+    [0.14, -0.04],
+    [0.16, -0.15],
+    [0.093, -0.15],
+    [0.064, -0.04],
+    [-0.17, -0.026],
+    [-0.32, -0.085],
+  ],
+  [
+    [-0.32, -0.015],
+    [-0.12, 0.045],
+    [0.57, 0.045],
+    [0.57, -0.016],
+    [0.32, -0.02],
+    [0.29, -0.064],
+    [0.16, -0.064],
+    [0.12, -0.027],
+    [-0.095, -0.027],
+    [-0.32, -0.11],
+  ],
+  [
+    [-0.35, 0.019],
+    [-0.23, 0.045],
+    [0.19, 0.045],
+    [0.32, 0.024],
+    [0.66, 0.024],
+    [0.66, -0.007],
+    [0.39, -0.007],
+    [0.32, -0.039],
+    [0.113, -0.039],
+    [0.113, -0.098],
+    [0.046, -0.098],
+    [0.046, -0.035],
+    [-0.15, -0.027],
+    [-0.35, -0.078],
+  ],
+  [
+    [-0.33, 0.045],
+    [-0.09, 0.045],
+    [-0.03, 0.076],
+    [0.28, 0.076],
+    [0.36, 0.044],
+    [0.53, 0.022],
+    [0.53, -0.021],
+    [0.21, -0.048],
+    [0.21, -0.175],
+    [0.038, -0.175],
+    [0.038, -0.048],
+    [-0.21, -0.039],
+    [-0.33, -0.095],
+  ],
+  [
+    [-0.29, 0.038],
+    [-0.07, 0.057],
+    [0.25, 0.057],
+    [0.37, 0.019],
+    [0.37, -0.037],
+    [0.2, -0.066],
+    [0.09, -0.058],
+    [0.02, -0.029],
+    [-0.13, -0.029],
+    [-0.16, -0.135],
+    [-0.22, -0.135],
+    [-0.24, -0.056],
+    [-0.29, -0.058],
+  ],
+  [
+    [-0.115, 0.044],
+    [0.109, 0.044],
+    [0.109, -0.009],
+    [0.024, -0.029],
+    [-0.118, -0.029],
+  ],
+  [
+    [-0.127, 0.061],
+    [0.125, 0.061],
+    [0.165, 0.036],
+    [0.165, -0.026],
+    [0.025, -0.044],
+    [-0.115, -0.029],
+  ],
+];
+const styles: Record<WeaponId, number> = {
+  smg: 0,
+  auto: 1,
+  scatter: 2,
+  falcon: 3,
+  tide: 4,
+  trident: 5,
+  shade: 6,
+  onyx: 7,
+};
+const templates = new Map<number, T.Group>();
+export function showcase(id: WeaponId) {
+  return art(styles[id]);
+}
+const enamel = new T.MeshStandardMaterial({
+  color: 0x222c32,
+  metalness: 0.59,
+  roughness: 0.34,
+});
+const brushed = new T.MeshStandardMaterial({
+  color: 0x889195,
+  metalness: 0.78,
+  roughness: 0.3,
+});
+function art(style: number) {
+  const cached = templates.get(style);
+  if (cached) return cached.clone();
+  const g = new T.Group(),
+    path = new T.Shape();
+  const w = C.royale.classes.find((w) => styles[w.id] === style)!,
+    compact = w.slot === "sidearm";
+  shapes[style].forEach(([z, y], i) =>
+    i ? path.lineTo(-z, y) : path.moveTo(-z, y),
   );
-  flare.visible = false;
+  path.closePath();
+  const width = style === 4 ? 0.091 : compact ? 0.037 : 0.059;
+  const geo = new T.ExtrudeGeometry(path, {
+    depth: width,
+    bevelSegments: 1,
+    bevelSize: 0.004,
+    bevelThickness: 0.004,
+  });
+  geo.translate(0, 0, -width / 2).rotateY(Math.PI / 2);
+  const coords = geo.attributes.uv,
+    verts = geo.attributes.position;
+  for (let i = 0; i < coords.count; i++)
+    coords.setXY(
+      i,
+      verts.getZ(i) * 2.1,
+      verts.getY(i) * 2.1 + verts.getX(i) * 1.45,
+    );
+  const shell = new T.MeshStandardMaterial({
+    map: satin(),
+    metalness: 0.52,
+    bumpMap: weave,
+    bumpScale: 0.00024,
+    color: [
+      0x557681, 0x736f64, 0x9a5947, 0x627c9a, 0x9f905e, 0x43847b, 0x4d7079,
+      0x413a43,
+    ][style],
+    roughness: 0.39,
+  });
+  mesh(g, geo, shell, 0, 0, 0);
+  const trim = new T.MeshStandardMaterial({
+    color: w.color,
+    metalness: 0.5,
+    roughness: 0.38,
+  });
+  block(g, black, 0, -0.067, -0.071, 0.046, 0.129, 0.06, 0.009).rotation.x =
+    0.24;
+  const top = [0.04, 0.058, 0.045, 0.045, 0.076, 0.057, 0.044, 0.061][style];
+  if (style === 3) {
+    block(g, metal, 0, 0.085, -0.003, 0.056, 0.061, 0.247, 0.027);
+    block(g, lens, 0, 0.085, -0.131, 0.048, 0.046, 0.009);
+  }
+  if (style === 5) {
+    block(g, black, 0, 0.092, 0.012, 0.049, 0.018, 0.192);
+    for (const z of [-0.065, 0.084])
+      block(g, metal, 0, 0.072, z, 0.043, 0.04, 0.021);
+  }
+  if (style === 1 || style === 0)
+    block(g, edge, 0, 0.073, 0.008, 0.049, 0.049, 0.07);
+  if (style === 4)
+    block(g, black, 0, -0.111, 0.127, 0.127, 0.143, 0.148, 0.024);
+  if (style === 2) block(g, black, 0, -0.031, 0.227, 0.083, 0.072, 0.16, 0.024);
+  if (style === 1 || style === 5)
+    block(g, metal, 0, 0.01, 0.42, 0.032, 0.032, 0.15);
+  const end = [0.31, 0.495, 0.57, 0.66, 0.53, 0.495, 0.109, 0.165][style];
+  block(
+    g,
+    black,
+    0,
+    0.011,
+    end + 0.002,
+    compact ? 0.038 : 0.043,
+    compact ? 0.027 : 0.042,
+    0.009,
+  );
+  block(g, edge, 0, 0.011, end + 0.008, 0.021, 0.021, 0.004);
+  if (!compact) {
+    for (const sign of [-1, 1])
+      for (let j = 0; j < 3; j++)
+        block(
+          g,
+          trim,
+          sign * (width / 2 + 0.006),
+          0.006,
+          -0.106 - j * 0.012,
+          0.004,
+          0.021,
+          0.004,
+        ).rotation.x = 0.31;
+  }
+  for (const sign of [-1, 1]) {
+    block(
+      g,
+      trim,
+      sign * (width / 2 + 0.005),
+      top - 0.019,
+      -0.04,
+      0.004,
+      0.012,
+      compact ? 0.062 : 0.116,
+    );
+    for (let i = 0; i < (compact ? 4 : 7); i++)
+      block(
+        g,
+        black,
+        sign * (width / 2 + 0.005),
+        0.005,
+        compact ? -0.092 + i * 0.011 : 0.145 + i * 0.017,
+        0.006,
+        0.027,
+        0.008,
+      ).rotation.x = -0.22;
+  }
+  const text = [
+    "SURGE",
+    "RELAY",
+    "EMBER",
+    "FALCON",
+    "RIPTIDE",
+    "TRIDENT",
+    "SHADE",
+    "ONYX",
+  ][style];
+  const panel = new T.MeshStandardMaterial({
+    map: livery(w.id, text, "#" + w.color.toString(16).padStart(6, "0"), style),
+    roughness: 0.42,
+    metalness: 0.34,
+  });
+  const pw = compact ? 0.128 : 0.206,
+    ph = pw * 0.25,
+    center = compact ? 0.016 : 0.006;
+  for (const sign of [-1, 1]) {
+    const side = sign * (width / 2 + 0.008);
+    block(g, enamel, side, 0.002, center, 0.008, ph + 0.014, pw + 0.009, 0.003);
+    const label = mesh(
+      g,
+      new T.PlaneGeometry(pw, ph),
+      panel,
+      side + sign * 0.0043,
+      0.002,
+      center,
+    );
+    label.rotation.y = (sign * Math.PI) / 2;
+    for (const c of [-1, 1])
+      for (const r of [-1, 1]) {
+        const stud = mesh(
+          g,
+          new T.CylinderGeometry(0.003, 0.003, 0.003, 6),
+          brushed,
+          side + sign * 0.005,
+          0.002 + c * (ph * 0.5 + 0.001),
+          center + r * (pw * 0.5 - 0.004),
+        );
+        stud.rotation.z = Math.PI / 2;
+      }
+    if (!compact) {
+      const size = [0.16, 0.22, 0.37, 0.19, 0.28, 0.184][style];
+      block(
+        g,
+        enamel,
+        side,
+        -0.003,
+        0.123 + size / 2,
+        0.009,
+        0.044,
+        size,
+        0.004,
+      );
+      for (let j = 0; j < 8; j++) {
+        const z = 0.131 + (j * size) / 8;
+        block(
+          g,
+          j === style ? trim : metal,
+          side + sign * 0.005,
+          -0.003,
+          z,
+          0.004,
+          0.033,
+          size * 0.064,
+        ).rotation.x = style % 2 ? 0.3 : -0.3;
+      }
+      block(
+        g,
+        brushed,
+        side + sign * 0.006,
+        0.017,
+        0.122 + size / 2,
+        0.003,
+        0.002,
+        size,
+      );
+    }
+    for (let j = 0; j < 6; j++)
+      block(
+        g,
+        metal,
+        sign * 0.023,
+        -0.066 - j * 0.01,
+        -0.072 - j * 0.0025,
+        0.004,
+        0.004,
+        0.04,
+      ).rotation.x = 0.25;
+  }
+  if (!compact) {
+    for (let i = 0; i < 7; i++)
+      block(
+        g,
+        enamel,
+        0,
+        top + 0.003,
+        0.076 + i * 0.018,
+        0.059,
+        0.009,
+        0.012,
+        0.002,
+      );
+    for (const z of [-0.082, -0.016, 0.061])
+      block(g, brushed, 0, top + 0.002, z, 0.044, 0.003, 0.003);
+  } else {
+    block(g, enamel, 0, top + 0.001, 0.013, 0.035, 0.005, 0.129);
+    for (let j = 0; j < 5; j++)
+      block(
+        g,
+        brushed,
+        0,
+        top + 0.004,
+        -0.038 + j * 0.009,
+        0.024,
+        0.002,
+        0.002,
+      );
+  }
+  for (const sign of [-1, 1]) {
+    const x = sign * (width * 0.5 + 0.005);
+    if (!compact) {
+      const rear = [-0.155, -0.24, -0.236, -0.237, -0.238, -0.227][style];
+      block(
+        g,
+        enamel,
+        x,
+        -0.008,
+        rear,
+        0.006,
+        0.024,
+        style === 0 ? 0.058 : 0.121,
+        0.002,
+      );
+      block(
+        g,
+        trim,
+        x + sign * 0.004,
+        -0.006,
+        rear,
+        0.003,
+        0.004,
+        style === 0 ? 0.032 : 0.086,
+      );
+      for (let j = 0; j < 3; j++)
+        block(
+          g,
+          edge,
+          x + sign * 0.005,
+          -0.014,
+          rear + 0.013 * j,
+          0.002,
+          0.002,
+          0.009,
+        );
+      if (style === 1 || style === 3 || style === 5 || style === 0) {
+        const z = [0.116, 0.102, 0, 0.078, 0, -0.19][style];
+        for (let j = 0; j < 3; j++)
+          block(g, enamel, x, -0.066 - j * 0.009, z, 0.005, 0.004, 0.039);
+      }
+      if (style === 4) {
+        block(g, metal, sign * 0.065, -0.11, 0.127, 0.006, 0.1, 0.105, 0.003);
+        for (let j = 0; j < 4; j++)
+          block(
+            g,
+            edge,
+            sign * 0.07,
+            -0.11,
+            0.096 + j * 0.02,
+            0.004,
+            0.073,
+            0.007,
+          );
+      }
+      if (style === 3)
+        for (const z of [-0.081, 0.075])
+          block(g, enamel, sign * 0.029, 0.087, z, 0.01, 0.053, 0.019, 0.003);
+      if (style === 2)
+        for (let j = 0; j < 6; j++)
+          block(
+            g,
+            metal,
+            sign * 0.042,
+            -0.043,
+            0.169 + j * 0.021,
+            0.003,
+            0.022,
+            0.007,
+          );
+    } else {
+      for (let j = 0; j < 4; j++)
+        block(
+          g,
+          metal,
+          sign * 0.023,
+          top - 0.015,
+          -0.102 + j * 0.009,
+          0.006,
+          0.023,
+          0.004,
+        ).rotation.x = -0.19;
+    }
+  }
   batch(g);
-  return { g, flare };
+  templates.set(style, g);
+  return g.clone();
 }
 export function person(parent: T.Object3D, id: number) {
   const root = add(parent),
     figure = add(root),
     body = add(figure),
-    head = add(body, 0, 0.525, 0.022);
+    head = add(body, 0, 0.503, 0.031);
   const uniform = cloth(
     [0x455e6f, 0x557f96, 0x616964, 0x993e32, 0x6b5047, 0xb56742][id],
   );
+  const proxy = add(root);
+  proxy.visible = false;
+  const simple = (
+    parent: T.Group,
+    mat: T.Material,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+  ) => {
+    const part = mesh(parent, new T.BoxGeometry(w, h, d), mat, x, y, z);
+    part.castShadow = false;
+    return part;
+  };
+  simple(proxy, uniform, 0, 1.14, 0, 0.43, 0.61, 0.29);
+  simple(proxy, black, 0, 1.24, -0.17, 0.32, 0.38, 0.12);
+  simple(proxy, denim, 0, 1.59, 0.02, 0.224, 0.258, 0.224);
+  simple(proxy, black, 0, 1.703, 0.04, 0.252, 0.087, 0.28);
+  simple(proxy, metal, -0.062, 1.33, 0.35, 0.069, 0.088, 0.67);
+  const legs = [-1, 1].map((sign) => {
+    simple(
+      proxy,
+      uniform,
+      sign * 0.23,
+      1.25,
+      0.14,
+      0.115,
+      0.27,
+      0.325,
+    ).rotation.x = -0.28;
+    const leg = add(proxy, sign * 0.106, 0.87, 0);
+    simple(leg, denim, 0, -0.415, 0, 0.149, 0.83, 0.17);
+    return leg;
+  });
+  batch(proxy);
+  root.userData.far = (enabled: boolean, t = 0, moving = false) => {
+    figure.visible = !enabled;
+    proxy.visible = enabled;
+    if (enabled) {
+      legs[0].rotation.x = moving ? Math.sin(t * 12 + id) * 0.4 : 0;
+      legs[1].rotation.x = -legs[0].rotation.x;
+    }
+  };
+  root.userData.portraitAnchor = (p: T.Vector3) =>
+    head.localToWorld(p.set(0, 0.014, 0));
   const patch = cloth(id < 3 ? 0x239bc3 : 0xdb4834);
   const skinMat = new T.MeshStandardMaterial({
-    map: skin,
+    map: complexion(skin, id),
     normalMap: normal,
-    normalScale: new T.Vector2(0.47, 0.47),
-    color: [0xefb692, 0xb88b74, 0xffdbc2, 0xdeab89, 0xb47c5c, 0xf5cab0][id],
-    roughness: 0.71,
+    normalScale: new T.Vector2(0.67, 0.67),
+    color: [0xffe2cd, 0xb88b74, 0xffdbc2, 0xdeab89, 0xb47c5c, 0xf5cab0][id],
+    roughness: 0.6,
   });
   const shadow = new T.Mesh(new T.PlaneGeometry(1.22, 0.83), shade);
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.036;
   root.add(shadow);
-  const skull = mesh(head, face, skinMat);
-  skull.scale.set(0.054 + (id % 3) * 0.001, 0.055, 0.054);
+  const shaped = face.clone(),
+    points = shaped.attributes.position;
+  for (let i = 0; i < points.count; i++) {
+    const x = points.getX(i),
+      y = points.getY(i),
+      z = points.getZ(i);
+    const jaw = Math.exp(-((y - 0.27) ** 2) * 1.9);
+    points.setXYZ(
+      i,
+      x * (1 + jaw * [0.074, -0.04, 0.1, 0.02, -0.065, 0.036][id]),
+      y + jaw * [0, -0.057, 0.084, -0.09, 0.06, -0.028][id],
+      z,
+    );
+  }
+  shaped.computeVertexNormals();
+  const eyelids = eyes(head, id);
+  const skull = mesh(head, shaped, skinMat);
+  skull.scale.set(0.054 + (id % 3) * 0.00048, 0.055, 0.054);
   const hair = cloth(id % 2 ? 0x241914 : 0x181514);
   oval(head, hair, 0, 0.103, -0.028, 0.175, 0.203, 0.18);
   const hat = add(head, 0, 0.138, 0.009);
-  if (id % 3 !== 1) {
+  const cropped = id === 2 || id === 5;
+  if (cropped) {
+    const locks = new T.MeshStandardMaterial({
+      color: id === 2 ? 0x322824 : 0x211815,
+      roughness: 0.81,
+      bumpMap: weave,
+      bumpScale: 0.002,
+    });
+    garment(
+      hat,
+      locks,
+      [
+        [-0.032, 0.085],
+        [-0.011, 0.096],
+        [0.034, 0.096],
+        [0.071, 0.079],
+        [0.091, 0.05],
+        [0.098, 0],
+      ],
+      1.25,
+    );
+    for (let i = 0; i < 27; i++) {
+      const a = (i - 13) / 13,
+        x = a * 0.077;
+      const tuft = mesh(
+        hat,
+        new T.SphereGeometry(1, 9, 6),
+        i % 6 === 1 ? hair : locks,
+        x,
+        0.044 - 0.017 * a * a,
+        0.038 - 0.022 * a * a,
+      );
+      tuft.scale.set(
+        0.017,
+        0.041 * (1 - 0.3 * a * a),
+        0.084 * (1 - 0.4 * a * a),
+      );
+      tuft.rotation.set(
+        id === 2 ? 0.26 : 0.55,
+        id === 2 ? 0.04 : -0.31,
+        0.08 * a,
+      );
+    }
+  } else if (id % 3 !== 1) {
     garment(
       hat,
       black,
@@ -269,23 +796,92 @@ export function person(parent: T.Object3D, id: number) {
       1.26,
     );
   }
-  for (const s of [-1, 1]) {
-    const glass = block(
-      head,
-      lens,
-      s * 0.039,
-      0.093,
-      0.115,
-      0.073,
-      0.041,
-      0.021,
-      0.012,
-    );
-    glass.rotation.y = s * 0.34;
-    block(head, black, s * 0.08, 0.098, 0.065, 0.006, 0.009, 0.104).rotation.y =
-      -0.13 * s;
+  if (id === 2 || id === 4) {
+    for (const s of [-1, 1]) {
+      const glass = block(
+        head,
+        lens,
+        s * 0.039,
+        0.093,
+        0.115,
+        0.073,
+        0.041,
+        0.021,
+        0.012,
+      );
+      glass.rotation.y = s * 0.34;
+      block(
+        head,
+        black,
+        s * 0.08,
+        0.098,
+        0.065,
+        0.006,
+        0.009,
+        0.104,
+      ).rotation.y = -0.13 * s;
+    }
+    block(head, black, 0, 0.104, 0.126, 0.025, 0.006, 0.009);
   }
-  block(head, black, 0, 0.104, 0.126, 0.025, 0.006, 0.009);
+  if (!cropped && id % 3 !== 1)
+    for (const sign of [-1, 1]) {
+      for (let i = 0; i < 19; i++) {
+        const a = 0.17 + i * 0.069;
+        block(
+          hat,
+          denim,
+          sign * 0.082 * Math.sin(a),
+          0.0002,
+          0.115 + 0.068 * Math.cos(a),
+          0.004,
+          0.0016,
+          0.0015,
+        ).rotation.y = a * sign;
+      }
+    }
+  const badge = new T.MeshStandardMaterial({
+    map: insignia("TR–0" + (id + 1), id < 3 ? "#59def5" : "#ff814a"),
+    roughness: 0.78,
+  });
+  if (!cropped && id % 3 !== 1) {
+    block(hat, black, 0, 0.023, 0.125, 0.068, 0.031, 0.009);
+    mesh(hat, new T.PlaneGeometry(0.063, 0.021), badge, 0, 0.023, 0.13);
+    for (const sign of [-1, 1])
+      for (let j = 0; j < 6; j++) {
+        const a = 0.3 + j * 0.15;
+        block(
+          hat,
+          denim,
+          0.096 * sign * Math.sin(a),
+          0.003,
+          0.128 * Math.cos(a),
+          0.008,
+          0.002,
+          0.003,
+        ).rotation.y = a * sign;
+      }
+  }
+  for (const side of [-1, 1]) {
+    oval(head, black, side * 0.088, 0.063, -0.008, 0.036, 0.086, 0.069);
+    oval(head, enamel, side * 0.103, 0.063, -0.008, 0.026, 0.065, 0.055);
+    oval(head, patch, side * 0.115, 0.064, -0.009, 0.004, 0.033, 0.028);
+    block(
+      head,
+      metal,
+      side * 0.095,
+      0.109,
+      -0.016,
+      0.009,
+      0.046,
+      0.014,
+    ).rotation.z = 0.16 * side;
+  }
+  block(head, black, -0.092, 0.041, 0.043, 0.005, 0.006, 0.106).rotation.x =
+    0.34;
+  block(head, metal, -0.071, 0.022, 0.102, 0.05, 0.005, 0.006).rotation.y =
+    -0.32;
+  oval(head, black, -0.046, 0.022, 0.111, 0.028, 0.015, 0.015);
+
   garment(
     body,
     uniform,
@@ -402,21 +998,113 @@ export function person(parent: T.Object3D, id: number) {
     block(body, black, s * 0.102, 0.118, 0.12, 0.091, 0.016, 0.014).rotation.z =
       s * 0.76;
   }
-  const { g: held, flare } = prop(body);
-  const stripe = block(held, patch, -0.04, 0.019, 0.095, 0.012, 0.035, 0.155);
-  stripe.visible = false;
-  const finishes = C.royale.classes.map(
-    (k) => new T.MeshStandardMaterial({ color: k.color }),
+  mesh(
+    body,
+    new T.PlaneGeometry(0.115, 0.037),
+    badge,
+    -0.082,
+    0.286,
+    0.158,
+  ).rotation.y = -0.24;
+  const rear = mesh(
+    body,
+    new T.PlaneGeometry(0.145, 0.045),
+    badge,
+    0,
+    0.254,
+    -0.199,
   );
-  root.userData.variant = (kind: number) => {
-    stripe.visible = kind >= 0;
-    if (kind >= 0) stripe.material = finishes[kind];
-    held.scale.set(
-      kind === 2 ? 1.26 : 1,
-      kind === 0 ? 0.87 : 1,
-      kind < 0 ? 1 : [0.72, 1.08, 1.16][kind],
-    );
+  rear.rotation.y = Math.PI;
+  for (const side of [-1, 1]) {
+    block(
+      body,
+      enamel,
+      side * 0.147,
+      0.232,
+      0.14,
+      0.042,
+      0.065,
+      0.019,
+      0.006,
+    ).rotation.z = -0.09 * side;
+    for (const yy of [0.213, 0.249])
+      block(body, brushed, side * 0.147, yy, 0.152, 0.034, 0.004, 0.004);
+    block(body, denim, side * 0.145, 0.11, 0.118, 0.076, 0.117, 0.067, 0.013);
+    block(body, black, side * 0.145, 0.131, 0.153, 0.073, 0.043, 0.016, 0.006);
+    block(body, metal, side * 0.145, 0.122, 0.165, 0.016, 0.017, 0.006);
+    for (let i = 0; i < 9; i++)
+      block(
+        body,
+        edge,
+        side * 0.009,
+        0.074 + i * 0.021,
+        0.155,
+        0.009,
+        0.004,
+        0.005,
+      );
+  }
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < 16; j++) {
+      block(
+        body,
+        edge,
+        side * (0.141 + 0.002 * j),
+        0.135 + j * 0.016,
+        0.12,
+        0.002,
+        0.009,
+        0.002,
+      );
+      block(
+        body,
+        edge,
+        side * 0.091,
+        0.14 + j * 0.005,
+        -0.216,
+        0.002,
+        0.003,
+        0.002,
+      );
+    }
+    for (const y of [0.079, 0.177, 0.281]) {
+      block(body, black, side * 0.132, y, -0.198, 0.059, 0.013, 0.007);
+      block(body, denim, side * 0.132, y, -0.202, 0.031, 0.009, 0.004);
+    }
+  }
+  const held = add(body);
+  const flare = new T.Sprite(
+    new T.SpriteMaterial({
+      map: flareMap(),
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      toneMapped: false,
+    }),
+  );
+  held.add(flare);
+  flare.position.y = 0.014;
+  root.userData.flashPosition = (p: T.Vector3) => flare.getWorldPosition(p);
+  flare.visible = false;
+  let style = -1,
+    weightShift = 0,
+    prop: T.Group;
+  root.userData.variant = (kind: WeaponId) => {
+    const next = styles[kind];
+    if (style === next) return;
+    if (prop) held.remove(prop);
+    style = next;
+    prop = art(style);
+    held.add(prop);
+    flare.position.z = [0.33, 0.515, 0.59, 0.68, 0.55, 0.515, 0.128, 0.184][
+      style
+    ];
   };
+  root.userData.variant("auto");
+  for (const s of [-1, 1]) {
+    block(body, black, s * 0.102, 0.216, -0.137, 0.072, 0.11, 0.042, 0.013);
+    block(body, patch, s * 0.102, 0.244, -0.16, 0.064, 0.016, 0.007);
+  }
   const blade = add(body);
   const silver = new T.MeshStandardMaterial({
     color: 0xc7d3db,
@@ -633,6 +1321,7 @@ export function person(parent: T.Object3D, id: number) {
   root.userData.burst = (reduce: boolean) => {
     kick = reduce ? 0.24 : 1;
     flashTime = reduce ? 0 : C.fx.flash;
+    flare.material.rotation = phase * 8;
     flare.visible = !reduce;
   };
   let change = 0,
@@ -648,6 +1337,7 @@ export function person(parent: T.Object3D, id: number) {
     turnLean = 0;
   root.userData.resetGait = () => {
     run = effort = landing = turnLean = impact = kick = focus = fall = 0;
+    weightShift = root.userData.lean = root.userData.draw = 0;
     flashTime = 0;
     flare.visible = false;
     ready = false;
@@ -692,6 +1382,10 @@ export function person(parent: T.Object3D, id: number) {
     cover = 0,
   ) => {
     phase += dt;
+    const blink = (phase + id * 0.41) % 3.83;
+    eyelids.scale.y = down
+      ? 0.015
+      : 1 - 0.98 * Math.max(0, 1 - Math.abs(blink - 0.096) / 0.079);
     // Use distance, not clock time, to phase steps. The stance foot travels
     // opposite the local velocity, including during lateral and reverse motion.
     const yaw = root.rotation.y,
@@ -759,7 +1453,11 @@ export function person(parent: T.Object3D, id: number) {
     kick *= Math.exp(-dt * 18);
     flashTime = Math.max(0, flashTime - dt);
     flare.visible = flashTime > 0 && !down;
-    flare.scale.setScalar(0.45 + (0.55 * flashTime) / C.fx.flash);
+    const light = 0.45 + (0.55 * flashTime) / C.fx.flash;
+    flare.scale.setScalar(
+      light * [0.27, 0.36, 0.46, 0.38, 0.45, 0.33, 0.21, 0.31][style],
+    );
+
     for (const a of actions) {
       const name = a.getClip().name;
       a.setEffectiveWeight(
@@ -784,6 +1482,13 @@ export function person(parent: T.Object3D, id: number) {
     const stepWeight = effort * (1 - air) * (1 - buckle);
     const breath = Math.sin(phase * 2.2),
       shift = Math.sin(phase * 1.28);
+    const heft = C.pose.heft[style],
+      compact = style >= 6;
+    const draw = Math.sin(Math.PI * (root.userData.draw || 0));
+    const lean = (root.userData.lean || 0) * C.pose.lean;
+    const drive = Math.min(1, speed / C.movement.speed) * localZ;
+    weightShift = damp(weightShift, drive, C.pose.weightRate, dt);
+    const inertia = (drive - weightShift) * C.pose.weight;
     const stance = 0.047 * guard + 0.012 * swordWeight + 0.03 * focus;
     const h = new V(
       mix(-0.031 + 0.014 * shift, motionHip.x * 0.74, stepWeight) +
@@ -816,6 +1521,7 @@ export function person(parent: T.Object3D, id: number) {
     const look = T.MathUtils.clamp(angle, -0.94, 0.94);
     body.rotation.set(
       0.05 +
+        inertia +
         0.23 * cover +
         0.132 * guard +
         0.064 * swordWeight +
@@ -832,7 +1538,8 @@ export function person(parent: T.Object3D, id: number) {
         (n.x - motionHip.x) * 0.66 * stepWeight +
         0.109 * Math.sin(rhythm) * stepWeight +
         0.092 * turnLean,
-      0.027 * shift * (1 - stepWeight) +
+      -lean +
+        0.027 * shift * (1 - stepWeight) +
         impact * 0.12 -
         0.115 * localX * run -
         0.088 * turnLean +
@@ -855,7 +1562,7 @@ export function person(parent: T.Object3D, id: number) {
         0.15 * buckle,
       0.072 * Math.sin(phase * 1.14) * (1 - focus) -
         twist * 0.79 +
-        0.09 * turnLean,
+        0.16 * turnLean,
       -0.53 * body.rotation.z * (1 - roll) + 0.095 * roll,
     );
     const reload = Math.sin(
@@ -863,22 +1570,28 @@ export function person(parent: T.Object3D, id: number) {
     );
     held.position.set(
       -0.056 - 0.056 * focus + 0.018 * Math.sin(rhythm) * stepWeight,
-      0.202 +
+      0.202 -
+        draw * C.pose.swapDip +
+        (compact ? 0.042 : 0) +
         0.18 * focus +
         0.007 * breath +
         0.023 * stepWeight * Math.cos(2 * rhythm) -
         0.042 * air +
         0.052 * reload,
-      0.304 + 0.026 * focus - 0.033 * kick + 0.026 * reload,
+      (compact ? 0.377 : 0.304) +
+        0.026 * focus -
+        0.033 * kick * heft +
+        0.026 * reload,
     );
     held.rotation.set(
-      0.54 * (1 - focus) -
+      draw * 0.94 +
+        (compact ? 0.38 : 0.54) * (1 - focus) -
         look * 0.52 * focus -
         0.1 * kick +
         0.24 * reload +
         0.04 * run,
-      1.09 * (1 - focus) + 0.16 * focus - 0.35 * reload,
-      0.46 * reload + 0.075 + 0.045 * Math.sin(rhythm) * stepWeight,
+      (compact ? 0.57 : 1.09) * (1 - focus) + 0.16 * focus - 0.35 * reload,
+      0.46 * reload * heft + 0.075 + 0.045 * Math.sin(rhythm) * stepWeight,
       "YXZ",
     );
     held.updateMatrix();
@@ -914,7 +1627,8 @@ export function person(parent: T.Object3D, id: number) {
       const f = new V(
         side * width,
         0.103,
-        side * (0.107 + 0.067 * guard + 0.045 * swordWeight),
+        side * C.pose.brakeStep * weightShift * (1 - stepWeight) +
+          side * (0.107 + 0.067 * guard + 0.045 * swordWeight),
       );
       const travel = ankle.z - motionHip.z;
       const toePitch = T.MathUtils.clamp(
@@ -977,9 +1691,11 @@ export function person(parent: T.Object3D, id: number) {
         0.351 + l.s * 0.009 + 0.011 * stepWeight * Math.sin(rhythm) * l.s,
         0.009,
       );
-      const hand = new V(0, -0.057, l.s > 0 ? 0.196 : -0.067).applyMatrix4(
-        held.matrix,
-      );
+      const hand = new V(
+        compact ? side * 0.023 : 0,
+        -0.057,
+        l.s > 0 ? C.pose.grips[style] : -0.067,
+      ).applyMatrix4(held.matrix);
       if (l.s > 0) hand.y -= reload * 0.146;
       if (mode === "fists") {
         const push = limb === side ? attack : 0;
@@ -1024,7 +1740,11 @@ export function person(parent: T.Object3D, id: number) {
         );
       l.hand.rotation.set(
         0.36 * attack,
-        mode === "sword" ? blade.rotation.y : 0,
+        mode === "sword"
+          ? blade.rotation.y
+          : mode === "gun"
+            ? held.rotation.y * 0.55
+            : 0,
         -l.s * 0.38,
       );
 

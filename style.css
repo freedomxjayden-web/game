@@ -1043,12 +1043,6 @@ input {
   border-radius: 0 100% 100% 0/0 50% 50% 0;
   padding-left: 17%;
 }
-#wheel.primarySelected .ranged,
-#wheel:not(.primarySelected) .close {
-  background: linear-gradient(140deg, #cc4d1ce6, #672e22ec);
-  color: white;
-  border-color: #ffac66;
-}
 .dial svg {
   display: block;
   width: clamp(38px, 10vh, 78px);
@@ -1057,10 +1051,6 @@ input {
   stroke-width: 3;
   stroke-linejoin: round;
   stroke-linecap: round;
-}
-#wheel.withSword #wheelIcons svg:last-child,
-#wheel:not(.withSword) #wheelIcons svg:first-child {
-  display: none;
 }
 .hub {
   position: absolute;
@@ -1247,4 +1237,345 @@ input {
   #prep:has(#portKit:not([hidden])) h2 {
     display: none;
   }
+}
+#prep .kit {
+  width: min(51vw, 560px);
+  margin-left: 5vw;
+  padding: 1vh 0;
+}
+#prep .kit h2 {
+  font-size: clamp(21px, 4vh, 38px);
+  margin: 1vh 0 0;
+}
+#prep .kit .klabel {
+  margin: 1.4vh 0 0.65vh;
+  color: #8ad9eb;
+  font-weight: 700;
+  font-size: 13px;
+}
+#prep .choices {
+  gap: 6px;
+}
+#prep .choices button {
+  font-size: clamp(12px, 1.15vw, 16px);
+  height: clamp(32px, 6vh, 52px);
+  gap: 4px;
+}
+#prep #classes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+#prep .choices svg {
+  width: 34%;
+  height: 75%;
+}
+#prep em {
+  display: none;
+}
+#prep #tip {
+  margin: 1.4vh 0;
+  font-size: 13px;
+}
+#inspect {
+  position: absolute;
+  right: 0;
+  width: 43vw;
+  top: 0;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  text-align: center;
+  padding: 4vh 0;
+  background: linear-gradient(0deg, #08141cbb, transparent 23%);
+}
+#inspect small {
+  color: #fff;
+  text-shadow: 0 2px 4px black;
+  background: #051a2388;
+  padding: 6px 12px;
+}
+#stats {
+  position: absolute;
+  bottom: 3%;
+  width: 100%;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  text-shadow: 0 1px 4px black;
+  font-size: 14px;
+}
+#stats label {
+  font-size: 12px;
+}
+#stats meter {
+  display: block;
+  width: 6vw;
+}
+#stats meter::-webkit-meter-optimum-value {
+  background: #86e6ec;
+}
+#wheel .dial {
+  background: conic-gradient(
+    from -60deg,
+    var(--a) 119deg,
+    #95cfda 119deg 120deg,
+    var(--b) 120deg 239deg,
+    #95cfda 239deg 240deg,
+    var(--c) 240deg 359deg,
+    #95cfda 359deg
+  );
+  --a: #081b29eb;
+  --b: #081b29eb;
+  --c: #081b29eb;
+}
+#wheel[data-slot="primary"] .dial {
+  --a: #b7481ce6;
+}
+#wheel[data-slot="sidearm"] .dial {
+  --b: #b7481ce6;
+}
+#wheel[data-slot="melee"] .dial {
+  --c: #b7481ce6;
+}
+#hud #wheel .slot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: none;
+  border: none;
+  color: white;
+  padding: 0;
+  white-space: nowrap;
+  font-size: clamp(10px, 1.95vh, 14px);
+  gap: 0;
+}
+.ranged {
+  top: 14%;
+  left: 50%;
+}
+.pistol {
+  left: 81%;
+  top: 68%;
+}
+.close {
+  left: 19%;
+  top: 68%;
+}
+#hud #wheelIcons svg {
+  display: block;
+}
+.hub b {
+  font-size: clamp(11px, 2.2vh, 18px);
+}
+@media (max-height: 540px) {
+  #prep .kit h2 {
+    display: none;
+  }
+  #prep .kit .klabel {
+    margin: 3px 0;
+    font-size: 11px;
+  }
+  #prep #tip {
+    font-size: 11px;
+    margin: 5px 0;
+  }
+  #prep .kit .actions button {
+    height: 34px;
+  }
+  #prep #sizes {
+    margin-top: 3px;
+  }
+  #stats {
+    gap: 6px;
+    font-size: 12px;
+  }
+}
+
+#shoulder,
+#quickHit {
+  width: 43px;
+  height: 43px;
+  font-size: 12px;
+  bottom: calc(9% + var(--padSize) + 67px);
+  right: calc(9% + 12px);
+}
+#quickHit {
+  right: calc(9% + var(--padSize) + 10px);
+}
+.driving :is(#quickHit, #shoulder) {
+  display: none;
+}
+#prep #shade,
+#prep #onyx,
+#prep #sword,
+#prep #fists {
+  height: clamp(34px, 6vh, 52px);
+}
+
+#panel select {
+  background: #132634;
+  color: #b7f1fa;
+  border: 1px solid #487581;
+  border-radius: 4px;
+  padding: 4px 18px;
+  font: inherit;
+}
+#equipped {
+  position: absolute;
+  right: 4%;
+  bottom: calc(6% + 53px);
+  color: #a9e6f1;
+  font-weight: bold;
+  font-size: 13px;
+  text-shadow: 0 1px 4px black;
+  background: #081624b8;
+  padding: 5px 9px;
+  border-left: 2px solid #fe864f;
+}
+.mobile #equipped,
+.battle #equipped {
+  display: none;
+}
+#cross.weak:before {
+  filter: drop-shadow(0 0 3px #e99735);
+}
+#cross.kill:before {
+  filter: drop-shadow(0 0 3px #fd583a);
+}
+#hud.critical:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse, transparent 64%, #a3281e45);
+  pointer-events: none;
+}
+#dmgDir {
+  filter: drop-shadow(0 0 3px #531512);
+}
+
+#hud.selecting #touch {
+  opacity: 0.35;
+}
+#hud .dial .slot svg {
+  height: clamp(22px, 6vh, 46px);
+}
+.mobile #interact {
+  top: calc(100% - 9% - var(--padSize) - 157px);
+}
+#hud:not(.battle) #equipped {
+  bottom: calc(6% + 56px);
+}
+#hud .dial .hub {
+  padding: 2px;
+  text-align: center;
+}
+@media (max-height: 360px) {
+  #prep .kit .klabel {
+    font-size: 10px;
+    margin: 1px 0;
+  }
+  #prep #tip {
+    margin: 2px 0;
+  }
+  #prep .kit {
+    padding: 3px 0;
+  }
+  #prep .choices {
+    gap: 3px;
+  }
+  #prep #classes button {
+    height: 29px;
+  }
+}
+
+#belt {
+  position: absolute;
+  right: 3%;
+  top: calc(4% + 53px);
+  display: flex;
+  gap: 3px;
+  pointer-events: auto;
+}
+#belt div {
+  width: 44px;
+  padding: 8px 0;
+  border-bottom: 2px solid #6d909d;
+  color: #d0e3ee;
+  background: #071522b8;
+  text-align: center;
+  font: bold 12px system-ui;
+}
+#belt .active {
+  color: #ffdbac;
+  border-color: #ff8144;
+  background: #522d21ed;
+}
+.left #belt {
+  transform: scaleX(-1);
+}
+.driving #belt {
+  display: none;
+}
+@media (max-height: 365px) {
+  #belt {
+    top: 5%;
+    right: calc(3% + 52px);
+  }
+  #belt div {
+    width: 35px;
+    padding: 7px 0;
+  }
+  .mobile .battle #score {
+    transform: translateX(-50%) scale(0.8);
+  }
+}
+
+#angles {
+  position: relative;
+  display: inline-flex;
+  padding: 3px;
+  background: #07141dd9;
+  border: 1px solid #abc8cd45;
+  border-radius: 7px;
+  gap: 2px;
+}
+#angles button {
+  height: clamp(29px, 5vh, 40px);
+  font-size: clamp(12px, 1.15vw, 15px);
+  background: transparent;
+  color: #d1e4e7;
+  border: 0;
+  border-radius: 4px;
+  padding: 0 clamp(11px, 1.6vw, 24px);
+}
+#angles button[aria-pressed="true"] {
+  background: #e45924;
+  color: white;
+}
+#angles button:disabled {
+  opacity: 0.34;
+}
+#spinHint {
+  position: absolute;
+  bottom: 11%;
+  width: 100%;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: #dce6ea;
+  text-shadow: 0 1px 4px #000;
+}
+#inspect {
+  background:
+    radial-gradient(ellipse, #26334210, transparent 59%),
+    linear-gradient(0deg, #09151edb, transparent 26%);
+}
+
+#inspect:has([data-view="item"][aria-pressed="true"]) {
+  background: none;
+}
+#inspect:has([data-view="item"][aria-pressed="true"]) #stats {
+  bottom: 12%;
+}
+#inspect:has([data-view="item"][aria-pressed="true"]) #spinHint {
+  bottom: 5%;
 }

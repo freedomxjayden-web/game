@@ -89,7 +89,7 @@ try {
     await p.click("#start");
     if (
       (await p.getAttribute("#fists", "aria-pressed")) !== "true" ||
-      (await p.isVisible("#classes"))
+      (await p.isVisible("#sizes"))
     )
       throw Error("relay loadout changed");
     await p.click("#ready");
